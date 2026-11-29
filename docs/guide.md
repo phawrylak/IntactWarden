@@ -155,8 +155,9 @@ opens the release: in every tab, and after a restart too (IntactWarden remembers
 days; a choice made in a private window holds in private windows only, until the last one closes).
 Its pages then work and stay New release until the time ends. Meanwhile, when such a page loads,
 IntactWarden asks GitHub again whether the release is still there unchanged, at most every 15
-minutes per release (2 or 3 API requests): a release that is gone is Build not verified, one whose
-file or tag changed is Disputed. Once the time has passed, the release turns green after one more
+minutes per release (2 or 3 API requests): a release that is gone is Build not verified, and is
+asked about in the same way when a page of it loads, until GitHub lists it again; one whose file or
+tag changed is Disputed. Once the time has passed, the release turns green after one more
 check, and a waiting page opens by itself.
 
 It does not help against a harmful release nobody notices, and it relies on your computer's clock.

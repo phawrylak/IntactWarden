@@ -240,7 +240,10 @@ export interface CoreRef {
    * core and for one built before IntactWarden recorded it.
    */
   readonly releasedAt?: EpochMs;
-  /** When GitHub last listed the release unchanged: the core's deep verify, then each check. */
+  /**
+   * When GitHub last answered about the release: the core's deep verify, then each check that
+   * found it unchanged or (status `withdrawn`) gone.
+   */
   readonly checkedAt?: EpochMs;
 }
 
@@ -496,7 +499,7 @@ export interface TrustStore {
   /**
    * Asks GitHub again whether a release built in this browser is still listed unchanged (the
    * release, its asset and digest, its tag): at most once per RELEASE_CHECK_INTERVAL_MS per
-   * release, counted from the last check or the core's deep verify. Unchanged: `checkedAt` is now. Gone: the cores of the release are `withdrawn`.
+   * release, counted from the last check or the core's deep verify. Unchanged: `checkedAt` is now. Gone: the cores of the release are `withdrawn`, and `checkedAt` is now.
    * Changed: the release is disputed (onReleaseDisputed). True when a core's ref changed.
    */
   checkRelease(key: ReleaseKey): Promise<boolean>;

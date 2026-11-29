@@ -22,7 +22,7 @@ These are the only requests IntactWarden makes itself. None carries cookies or c
 |---|---|---|
 | A protected site (`vault.bitwarden.com`, `vault.bitwarden.eu`, a server you added) | Its version file (`/version.json`, or `/vw-version.json` on Vaultwarden), only to choose which release to check | When the site runs a build IntactWarden does not have; at most once a minute per site while IntactWarden's background page stays loaded |
 | A server you add | `api/config` at the address you typed, to tell Bitwarden from Vaultwarden | Once, when you add it |
-| GitHub: `api.github.com`, `release-assets.githubusercontent.com`, `raw.githubusercontent.com` | Deep verify: the release's metadata and file digest, the commit of its tag, the release file (about 40–60 MB) and, for the Bitwarden cloud, three configuration files at that commit | When a site runs a release IntactWarden does not have, and when you choose **Retry** on a page blocked as Build not verified ([how to refuse](#your-choices)). If you set a [waiting time for new releases](guide.md#waiting-for-new-releases), also the release's metadata and the commit of its tag again, when a page of a release within that time loads (at most every 15 minutes per release) and once after it |
+| GitHub: `api.github.com`, `release-assets.githubusercontent.com`, `raw.githubusercontent.com` | Deep verify: the release's metadata and file digest, the commit of its tag, the release file (about 40–60 MB) and, for the Bitwarden cloud, three configuration files at that commit | When a site runs a release IntactWarden does not have, and when you choose **Retry** on a page blocked as Build not verified ([how to refuse](#your-choices)). If you set a [waiting time for new releases](guide.md#waiting-for-new-releases), also the release's metadata and the commit of its tag again, when a page of a release within that time loads (at most every 15 minutes per release) and once after it; a release found gone is asked about in the same way when a page of it loads, until GitHub lists it again |
 
 Nothing is requested on a schedule or at start-up. After a temporary failure IntactWarden retries
 only while a page that needs the release is open, or when it is loaded again
@@ -86,9 +86,10 @@ and changes to this policy are listed here with the date they take effect.
 
 - 2026-11-29, version 1.0.2: if you set a waiting time for new releases, IntactWarden asks GitHub
   again about a new release while it is held, stores when GitHub published each release built in
-  your browser and when it last checked it, and stores for 30 days the releases you chose to open
-  within that time. It also stores whether GitHub marked a release immutable the first time this
-  browser saw it. A release download is given as about 40–60 MB (a Vaultwarden release is about
+  your browser, when it last checked it and whether it found it gone, and stores for 30 days the
+  releases you chose to open within that time (in private windows, in memory only, until the last
+  one closes). It also stores whether GitHub marked a release immutable the first time this browser
+  saw it. A release download is given as about 40–60 MB (a Vaultwarden release is about
   42 MB, a Bitwarden one up to about 56 MB).
 - 2026-11-28, version 1.0.1: release files are downloaded through `api.github.com`, so `github.com`
   and `objects.githubusercontent.com` are no longer contacted. IntactWarden needs access to two

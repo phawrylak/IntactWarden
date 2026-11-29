@@ -803,8 +803,8 @@ export function createLocalTrustStore(deps: StoreDeps): LocalTrustStore {
 
   /**
    * When each release (app@version) was last asked about in this instance. With the core's
-   * checkedAt (its deep verify, or the last check that found it unchanged) it spaces the checks
-   * RELEASE_CHECK_INTERVAL_MS apart.
+   * checkedAt (its deep verify, or the last check that found it unchanged or gone) it spaces the
+   * checks RELEASE_CHECK_INTERVAL_MS apart.
    */
   const lastChecks = new Map<string, number>();
 
@@ -848,7 +848,10 @@ export function createLocalTrustStore(deps: StoreDeps): LocalTrustStore {
         await markDisputed(plan, r.dispute, r.evidence);
         return true;
       } else if (WITHDRAWN.includes(r.failure)) {
-        updateRelease(plan, x => ({...x, status: 'withdrawn'}));
+        // The check time is kept too, so that the next check, also after a restart of the event
+        // page, comes RELEASE_CHECK_INTERVAL_MS later.
+        const checkedAt = deps.now();
+        updateRelease(plan, x => ({...x, status: 'withdrawn', checkedAt}));
         log('trust.release.withdrawn', {failure: r.failure});
       } else {
         // GitHub could not be asked (network, rate limit): the next page load tries again.
