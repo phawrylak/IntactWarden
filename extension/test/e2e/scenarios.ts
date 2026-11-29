@@ -126,7 +126,14 @@ export interface E2EDriver {
    * The event page's state (`running`, `stopped`, `starting`, `suspending`) and how
    * many times it has started in this profile, read in the chrome context.
    */
-  background(): Promise<{readonly state: string; readonly starts: number}>;
+  background(): Promise<{
+    readonly state: string;
+    readonly starts: number;
+    /** The latest reasons Firefox gave for keeping the event page running. */
+    readonly resets: readonly string[];
+  }>;
+  /** Stops the running event page as Firefox's own tests do, whatever keeps it running. */
+  stopBackground(): Promise<void>;
   /** Closes a tab. */
   closeTab(tab: number): Promise<void>;
   /** The ids of the tabs whose URL is `url` (a window a page opened, say). */
@@ -3448,12 +3455,27 @@ export const SCENARIOS: readonly Scenario[] = [
     prefs: {'extensions.background.idle.timeout': 2000},
     async run(d, fx) {
       await addInstance(d, fx.bitwardenTampered);
+      // What is tested is the wake-up, not the idle stop (event-page-idle): if Firefox keeps the
+      // event page running (once in CI on 162.0b3, for reasons it did not report), it is stopped
+      // as Firefox's own tests do, and the reasons it gave are part of the result.
+      let how = 'idle';
       const stopped = await poll(
         'the event page to stop',
         () => d.background(),
         b => b.state === 'stopped',
         30_000,
-      );
+      ).catch(async () => {
+        const running = await d.background();
+        const reasons = running.resets.join(', ') || 'none';
+        how = `still ${running.state} after 30 s, stopped with terminateBackground; Firefox's latest reasons to keep it: ${reasons}`;
+        await d.stopBackground();
+        return poll(
+          'the event page to stop after terminateBackground',
+          () => d.background(),
+          b => b.state === 'stopped',
+          10_000,
+        );
+      });
       const tab = await d.open(`${fx.bitwardenTampered.origin}/`);
       const t = await waitForState(d, tab, 'MISMATCH');
       expect(t.reasons).toContain('bytes');
@@ -3461,7 +3483,7 @@ export const SCENARIOS: readonly Scenario[] = [
       const after = await d.background();
       expect(after.starts).toBeGreaterThan(stopped.starts);
       return [
-        `event page ${stopped.state} (starts ${stopped.starts}) → woken by the vault load (starts ${after.starts})`,
+        `event page ${stopped.state} (${how}; starts ${stopped.starts}) → woken by the vault load (starts ${after.starts})`,
         summary(t),
         'tampered main script denied on wake-up: it never ran',
         await expectPrivateStorage(d),

@@ -305,12 +305,30 @@ const BACKGROUND_SCRIPT = `
 const id = arguments[0];
 const policy = WebExtensionPolicy.getByID(id);
 const ext = policy && policy.extension;
-if (!ext) return {state: 'missing', starts: 0};
+if (!ext) return {state: 'missing', starts: 0, resets: []};
 if (!ext.__iwE2eStarts) {
-  ext.__iwE2eStarts = {n: 1};
+  ext.__iwE2eStarts = {n: 1, resets: []};
   ext.on('background-script-started', () => { ext.__iwE2eStarts.n++; });
+  // Why Firefox kept the event page running (an event, an API call, a pending listener, a
+  // StreamFilter): the last few reasons, for a scenario that waits for it to stop.
+  ext.on('background-script-reset-idle', (_, d) => {
+    const r = ext.__iwE2eStarts.resets;
+    const path = d && d.path ? [].concat(d.path).join('.') : '';
+    r.push(String(d && d.reason) + (path ? ' ' + path : '') + ' @' + Math.round(ChromeUtils.now()));
+    if (r.length > 12) r.shift();
+  });
 }
-return {state: String(ext.backgroundState), starts: ext.__iwE2eStarts.n};`;
+return {state: String(ext.backgroundState), starts: ext.__iwE2eStarts.n, resets: ext.__iwE2eStarts.resets.slice()};`;
+
+/**
+ * Runs in the chrome context: stops the running event page as Firefox's own tests do, whatever
+ * keeps it running (terminateBackground with the idle checks off).
+ */
+const STOP_BACKGROUND_SCRIPT = `
+const [id, done] = arguments;
+const ext = WebExtensionPolicy.getByID(id)?.extension;
+if (!ext) { done('the add-on is not installed'); return; }
+ext.terminateBackground({disableResetIdleForTest: true}).then(() => done(null), e => done(String(e)));`;
 
 /**
  * Runs in the chrome context: what "Clear cookies and site data" in the address bar's site panel
@@ -484,11 +502,25 @@ export class RealFirefox implements E2EDriver {
     }
   }
 
-  async background(): Promise<{state: string; starts: number}> {
+  async background(): Promise<{state: string; starts: number; resets: string[]}> {
     const d = this.#d as Driver & {setContext(c: string): Promise<void>};
     await d.setContext(firefox.Context.CHROME);
     try {
-      return await d.executeScript<{state: string; starts: number}>(BACKGROUND_SCRIPT, ADDON_ID);
+      return await d.executeScript<{state: string; starts: number; resets: string[]}>(
+        BACKGROUND_SCRIPT,
+        ADDON_ID,
+      );
+    } finally {
+      await d.setContext(firefox.Context.CONTENT);
+    }
+  }
+
+  async stopBackground(): Promise<void> {
+    const d = this.#d as Driver & {setContext(c: string): Promise<void>};
+    await d.setContext(firefox.Context.CHROME);
+    try {
+      const error = await d.executeAsyncScript<string | null>(STOP_BACKGROUND_SCRIPT, ADDON_ID);
+      if (error !== null) throw new Error(`firefox: stopping the event page: ${error}`);
     } finally {
       await d.setContext(firefox.Context.CONTENT);
     }
