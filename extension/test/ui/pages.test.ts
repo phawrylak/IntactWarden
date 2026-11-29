@@ -631,6 +631,72 @@ describe('blocked page', () => {
     expect(sent).not.toContain('UI_DEEP_VERIFY');
   });
 
+  it('NEW_RELEASE: amber, "Open anyway" remembers the release and loads the page', async () => {
+    const released = Date.UTC(2026, 10, 29, 8, 0);
+    const current = {
+      v: view({
+        state: 'NEW_RELEASE',
+        reasons: ['recent'],
+        retry: false,
+        newRelease: {version: '2026.11.0', releasedAt: released, until: released + 6 * 3_600_000},
+      }),
+    };
+    const sent: unknown[] = [];
+    const answer: Answer = (type, payload) => {
+      if (type === 'UI_OPEN_RELEASE') {
+        sent.push(payload);
+        return {ok: true, value: true};
+      }
+      return blocked(current)(type);
+    };
+    const page = await openPage('blocked', {current: answer}, `#${INCIDENT}`);
+    expect(page.app.textContent).toContain('This release is new');
+    expect(page.app.textContent).toContain('2026.11.0');
+    expect(page.app.textContent).toContain('opens by itself after');
+    expect(page.app.byClass('status-band')!.className).toBe('status-band state-amber');
+    // Neither "Proceed once" nor "Retry": "Open anyway" is the way past, behind "Go back".
+    expect(page.app.button('Proceed once')).toBeNull();
+    expect(page.app.button('Retry')).toBeNull();
+    expect(page.assigned).toEqual([]);
+    page.app.button('Open anyway')!.click();
+    await settle();
+    expect(sent).toEqual([{incidentId: INCIDENT}]);
+    expect(page.assigned).toEqual(['https://vault.example.org/']);
+  });
+
+  it('NEW_RELEASE: a release that could not be opened says so and loads nothing', async () => {
+    const current = {
+      v: view({
+        state: 'NEW_RELEASE',
+        reasons: ['unchecked'],
+        retry: false,
+        newRelease: {version: '2026.11.0', releasedAt: null, until: null},
+      }),
+    };
+    const answer: Answer = type =>
+      type === 'UI_OPEN_RELEASE' ? {ok: true, value: false} : blocked(current)(type);
+    const page = await openPage('blocked', {current: answer}, `#${INCIDENT}`);
+    expect(page.app.textContent).toContain('is checking on GitHub');
+    page.app.button('Open anyway')!.click();
+    await settle();
+    expect(page.assigned).toEqual([]);
+    expect(page.app.textContent).toContain('could not open the release');
+  });
+
+  it('NEW_RELEASE: the page loads once the background says a load is no longer held', async () => {
+    const current = {
+      v: view({
+        state: 'NEW_RELEASE',
+        reasons: ['recent'],
+        retry: false,
+        reload: true,
+        newRelease: {version: '2026.11.0', releasedAt: null, until: null},
+      }),
+    };
+    const page = await openPage('blocked', {current: blocked(current)}, `#${INCIDENT}`);
+    expect(page.assigned).toEqual(['https://vault.example.org/']);
+  });
+
   it('NEW_BUILD: a job update while the first read is pending reads again', async () => {
     let release: (r: Reply) => void = () => undefined;
     const first = new Promise<Reply>(r => (release = r));

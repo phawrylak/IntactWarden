@@ -98,6 +98,7 @@ function ev(over: Partial<EvaluateInput> = {}, s: Partial<DocumentSessionRecord>
     rollback: false,
     deploymentKind: 'self-hosted',
     newRelease: null,
+    releaseOpened: false,
     ...over,
   });
 }

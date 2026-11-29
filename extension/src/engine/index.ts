@@ -24,6 +24,7 @@ import {
   type BlockedView,
   type BodyEvidence,
   type BodyObs,
+  type BuildId,
   type Contribution,
   type CoreRef,
   type Decision,
@@ -62,13 +63,13 @@ import {
 import type {ObservingBackend, SenderDoc} from '../backends/types.ts';
 import {errorName, logWarn} from '../platform/guard.ts';
 import {broadcast} from '../platform/messaging.ts';
-import {createSessionStore, type SessionStore} from '../platform/storage.ts';
+import {createLocalStore, createSessionStore, type SessionStore} from '../platform/storage.ts';
 import type {Ext} from '../platform/webext.ts';
 import {bindDocument} from '../policy/bind.ts';
 import {classifyServerPath} from '../policy/classify.ts';
 import {decisionFor, evaluateSession, meetsAlert, offersProceedOnce} from '../policy/evaluate.ts';
 import {headerGuard} from '../policy/headerGuard.ts';
-import {newReleaseOf} from '../policy/newRelease.ts';
+import {newReleaseOf, waitEnd} from '../policy/newRelease.ts';
 import {taintSourceClass} from '../policy/taint.ts';
 import {decideUnknownBuild} from '../policy/unknownBuild.ts';
 import {classOfType} from '../policy/util.ts';
@@ -82,6 +83,7 @@ import {addPending, newSession, putItem, recordKey, SessionTable, worsened} from
 import {buildTabState, summarize, tabTop} from './tabState.ts';
 import {TaintBook} from './taint.ts';
 import type {ContentPayloads, EngineRuntime, SessionRec} from './types.ts';
+import {OpenedReleases} from './openedReleases.ts';
 import {hintedKey, unknownBuildView, unknownInput, withDecision} from './unknownBuild.ts';
 import {originOf, pathOf, randomHex, redact} from './urls.ts';
 
@@ -168,6 +170,7 @@ class EngineImpl implements EngineRuntime {
   readonly #taint: TaintBook;
   readonly #allow: Allowances;
   readonly #budget: DeepVerifyBudget;
+  readonly #opened: OpenedReleases;
   readonly #retained = new RetainedBytes();
   readonly #runtime = new Map<DocKey, DocRuntime>();
   readonly #requests = new Map<RequestId, ReqInfo>();
@@ -199,6 +202,7 @@ class EngineImpl implements EngineRuntime {
     this.#taint = new TaintBook(this.#session);
     this.#allow = new Allowances(this.#session);
     this.#budget = new DeepVerifyBudget(this.#session);
+    this.#opened = new OpenedReleases(createLocalStore(d.ext), this.#session, () => d.now());
     this.#ready = new Promise(r => (this.#readyResolve = r));
     // Listeners are added synchronously (MV3 wake-up); they wait for readiness inside.
     d.ext.tabs.onRemoved.addListener(tab => this.#track(this.#onTabRemoved(tab)));
@@ -214,6 +218,7 @@ class EngineImpl implements EngineRuntime {
         this.#d.trust.ready(),
         this.#alerts.load(),
         this.#budget.load(),
+        this.#opened.load(),
       ]);
       this.#restarted = (await this.#session.get(SESSION_KEYS.boot)) !== undefined;
       await this.#session.set({[SESSION_KEYS.boot]: true});
@@ -249,6 +254,7 @@ class EngineImpl implements EngineRuntime {
       return;
     }
     if (tabs.some(t => t.incognito === true)) return;
+    await this.#opened.purgePrivate().catch(() => undefined);
     for (const origin of await this.#alerts.purgePrivate()) {
       for (const s of this.#sessions.liveByOrigin(origin)) await this.#evaluate(s);
     }
@@ -943,7 +949,9 @@ class EngineImpl implements EngineRuntime {
     // A document denied where nothing ran and nothing points to an attack (an unknown or
     // server-rendered page, one whose bytes could not be read) is no incident: its blocked page
     // reads a record that is never listed. Attack evidence and unverified builds are incidents.
-    const quiet = ev.alert === null && kind === 'protection-lost';
+    // A page of a new release within the waiting time is held, not attacked: no incident either.
+    const quiet =
+      (ev.alert === null && kind === 'protection-lost') || denial.state === 'NEW_RELEASE';
     const incidentId = quiet
       ? await this.#denialRecord(s, denial)
       : await this.#incident(s, kind, denial);
@@ -1764,16 +1772,21 @@ class EngineImpl implements EngineRuntime {
       version: ref.version,
     });
     if (!changed) return;
+    const same = (r: CoreRef): boolean =>
+      r.app === ref.app && r.variant === ref.variant && r.version === ref.version;
+    // Reload the refs of the release so their check time and status are the new ones, also those
+    // of no open page: a later page's blocked page and its evaluation must agree.
+    for (const [sha256, cached] of [...this.#cores]) {
+      if (!same(cached.ref)) continue;
+      const fresh = await this.#d.trust.getCoreBySha256(sha256);
+      if (fresh !== null) this.#cores.set(sha256, fresh);
+    }
     for (const s of this.#sessions.live()) {
       if (s.binding === null || s.app !== ref.app) continue;
       const core = await this.#coreFor(s);
-      if (core === null || core.ref.version !== ref.version) continue;
-      // Reload the ref so its check time and status are the new ones.
-      const fresh = await this.#d.trust.getCoreBySha256(core.ref.sha256);
-      if (fresh !== null) {
-        this.#cores.set(fresh.ref.sha256, fresh);
-        this.#rt(s.doc).core = fresh;
-      }
+      if (core === null || !same(core.ref)) continue;
+      const fresh = this.#cores.get(core.ref.sha256);
+      if (fresh !== undefined) this.#rt(s.doc).core = fresh;
       await this.#evaluate(s);
     }
   }
@@ -1812,6 +1825,8 @@ class EngineImpl implements EngineRuntime {
         // An origin no longer registered is PROTECTION_LOST anyway; the stricter rules apply.
         deploymentKind: po?.deployment.kind ?? 'cloud',
         newRelease,
+        releaseOpened:
+          core !== null && this.#opened.has(core.ref.app, core.ref.version, s.incognito === true),
       });
     } catch (e) {
       // Building the input threw (R1): this catch is what still publishes PROTECTION_LOST.
@@ -2231,6 +2246,35 @@ class EngineImpl implements EngineRuntime {
       const release = ref === undefined ? null : this.#d.trust.releaseState(ref);
       dispute = release?.k === 'disputed' ? (release.evidence ?? null) : null;
     }
+    // A page of a new release waits for the end of the waiting time, or for "Open anyway". The page
+    // reloads once a load would no longer be held: the time has passed and GitHub was asked again
+    // since (asked here, at most once per RELEASE_CHECK_INTERVAL_MS), the release was withdrawn,
+    // the waiting time was shortened or turned off, or the release was opened in another tab.
+    // A core no longer stored cannot bind again, so the new load decides.
+    let newRelease: BlockedView['newRelease'] | null = null;
+    if (inc.state === 'NEW_RELEASE') {
+      const ref = await this.#refOfBuild(inc.buildId);
+      const hours = this.#settings().releaseWaitHours;
+      const now = ref === null ? null : newReleaseOf(ref, hours, this.#d.now());
+      const opened =
+        ref !== null &&
+        this.#opened.has(
+          ref.app,
+          ref.version,
+          await this.#alerts.isPrivate(incidentId).catch(() => false),
+        );
+      if (ref === null || now === null || ref.status !== 'current' || opened) reload = true;
+      else {
+        reasons = [now];
+        if (now === 'unchecked') this.#track(this.#checkRelease(ref));
+      }
+      if (ref !== null)
+        newRelease = {
+          version: ref.version,
+          releasedAt: ref.releasedAt ?? null,
+          until: waitEnd(ref, hours),
+        };
+    }
     const protectedOrigin = this.#d.registry.lookup(inc.origin);
     return {
       incidentId,
@@ -2245,9 +2289,28 @@ class EngineImpl implements EngineRuntime {
       retry: state === 'NEW_BUILD',
       ...(reload ? {reload: true} : {}),
       ...(release !== null ? {release} : {}),
+      ...(newRelease !== null ? {newRelease} : {}),
       dispute,
       job,
     };
+  }
+
+  /** The ref of the core of `buildId`, the one the engine judges by, else the stored one. */
+  async #refOfBuild(buildId: BuildId | null): Promise<CoreRef | null> {
+    if (buildId === null) return null;
+    for (const c of this.#cores.values()) if (c.ref.buildId === buildId) return c.ref;
+    const cores = await this.#d.trust.listCores().catch((): readonly CoreRef[] => []);
+    return cores.find(r => r.buildId === buildId) ?? null;
+  }
+
+  async openRelease(incidentId: string): Promise<boolean> {
+    await this.#ready;
+    const inc = await this.#alerts.getBlocked(incidentId);
+    if (inc === null || inc.state !== 'NEW_RELEASE') return false;
+    const ref = await this.#refOfBuild(inc.buildId);
+    if (ref === null) return false;
+    await this.#opened.add(ref.app, ref.version, await this.#alerts.isPrivate(incidentId));
+    return true;
   }
 
   /**

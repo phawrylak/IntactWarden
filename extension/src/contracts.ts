@@ -1236,6 +1236,16 @@ export interface BlockedView {
   /** DISPUTED: the pinned value this browser recorded and the one GitHub reports now. */
   readonly dispute: DisputeEvidence | null;
   /**
+   * NEW_RELEASE: the release the page waits for, when GitHub published it and when the waiting
+   * time ends (null when not recorded); the page offers "Open anyway" (UI_OPEN_RELEASE), polls,
+   * and reloads once `reload` says a load would no longer be held.
+   */
+  readonly newRelease?: {
+    readonly version: string;
+    readonly releasedAt: EpochMs | null;
+    readonly until: EpochMs | null;
+  };
+  /**
    * NEW_BUILD: the deep verify of the release the denied document named, while it runs, else one
    * that finished at or after the incident.
    */
@@ -1253,6 +1263,12 @@ export interface Engine extends ObservationSink {
   tabState(tab: number): Promise<TabStateRecord | null>;
   details(tab: number): Promise<DetailsView | null>;
   blockedView(incidentId: string): Promise<BlockedView | null>;
+  /**
+   * "Open anyway" on the blocked page of a NEW_RELEASE denial: remembers the choice for the
+   * denied document's release, so its pages are no longer held. False when the incident is not
+   * such a denial.
+   */
+  openRelease(incidentId: string): Promise<boolean>;
   acknowledgeAlert(origin: Origin): Promise<OriginAlert | null>;
   allowForTab(tab: number, allowance: AllowanceRequest): Promise<void>;
 }
@@ -1332,6 +1348,8 @@ export interface EvaluateInput {
   readonly deploymentKind: 'cloud' | 'self-hosted';
   /** The bound release is within the user's waiting time for new releases (policy/newRelease.ts). */
   readonly newRelease: NewRelease | null;
+  /** The user chose "Open anyway" for the bound release (NEW_RELEASE no longer denies it). */
+  readonly releaseOpened: boolean;
 }
 
 /** NEW_RELEASE's reasons: within the waiting time, or past it and not checked since. */
@@ -1507,6 +1525,7 @@ export interface MessageMap {
   UI_ALLOW_FOR_TAB: {req: {tab: number; allowance: AllowanceRequest}; res: null};
   UI_GET_ONBOARDING: {req: Empty; res: OnboardingStatus};
   UI_GET_BLOCKED: {req: {incidentId: string}; res: BlockedView | null};
+  UI_OPEN_RELEASE: {req: {incidentId: string}; res: boolean};
 }
 
 export type MessageType = keyof MessageMap;
@@ -1542,6 +1561,7 @@ export const MESSAGE_SENDERS: Readonly<Record<MessageType, SenderKind>> = Object
   UI_ALLOW_FOR_TAB: 'page',
   UI_GET_ONBOARDING: 'page',
   UI_GET_BLOCKED: 'page',
+  UI_OPEN_RELEASE: 'page',
 });
 
 /** Background → extension pages broadcasts (runtime.sendMessage; no reply). */
@@ -1577,6 +1597,8 @@ export const LOCAL_KEYS = Object.freeze({
   github: 'l:v1:github',
   /** The incident log, newest first (engine/alerts.ts bounds it). */
   incidents: 'l:v1:incidents',
+  /** Releases the user chose to open within the waiting time ("<app>@<version>" → when). */
+  openedReleases: 'l:v1:openedReleases',
 });
 
 /** storage.session keys (survive event-page restarts, not browser restarts). */
@@ -1636,6 +1658,7 @@ export interface LocalStorageSchema {
   'l:v1:jobs': readonly DeepVerifyJobView[];
   'l:v1:github': unknown;
   'l:v1:incidents': readonly IncidentRecord[];
+  'l:v1:openedReleases': Readonly<Record<string, EpochMs>>;
 }
 
 /** IndexedDB database (the default quota holds cores of about 50 KB each). */

@@ -99,11 +99,12 @@ describe('verdict lattice table', () => {
     expect(stateRow('NEW_BUILD').action).toBe('deny-with-auto-retry');
     expect(stateRow('ROLLBACK')).toMatchObject({colour: 'amber', reasons: [], action: 'allow'});
     expect(stateRow('ROLLBACK').proceed_once).toBeUndefined();
-    // A new release only asks the user to wait: amber, never denied.
+    // A new release waits behind the blocked page until the user opens it anyway: amber, with no
+    // "Proceed once" (its own "Open anyway" is remembered per release).
     expect(stateRow('NEW_RELEASE')).toMatchObject({
       colour: 'amber',
       reasons: ['recent', 'unchecked'],
-      action: 'allow',
+      action: 'deny-until-opened',
     });
     expect(stateRow('NEW_RELEASE').proceed_once).toBeUndefined();
     // An auth-flow page with content is denied like /admin, with no way past it.

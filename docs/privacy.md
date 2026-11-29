@@ -40,13 +40,15 @@ your network address and which release you need; its privacy statement applies. 
 | Alerts per site (state, time) | Until you acknowledge one; it is then kept, closed, until a new alert for that site replaces it |
 | The incident log (what happened, site and path, time, hashes of the file involved) | 90 days (older entries are hidden, and deleted when the next entry is written), at most the newest 200 entries plus any an open alert points to |
 | The newest build seen per site; the file digests GitHub listed, and whether it marked the release immutable, the first time this browser saw a release; when GitHub published each release built in this browser, when it was last checked and whether it was found withdrawn; failed and disputed releases | Until you remove IntactWarden |
+| The releases you chose to open within the [waiting time for new releases](guide.md#waiting-for-new-releases) (app, version, time; no site address) | 30 days (older entries are deleted when the next one is stored) |
 | Manifests (expected hashes) built in your browser | Until you remove IntactWarden, or an update changes the code that builds them |
 | The last 50 deep verifications, and when GitHub's request limit ends | Replaced by newer entries |
 | The state of open tabs and pages | In memory; cleared when Firefox closes |
 
 Every address IntactWarden stores, logs or shows is cut to the site and path (no query string,
-fragment, user name or password). In private windows, alerts and incidents stay in memory until the
-last private window closes, and no newest build is recorded. A release first met there is deep
+fragment, user name or password). In private windows, alerts, incidents and releases opened within
+the waiting time stay in memory until the last private window closes, and no newest build is
+recorded. A release first met there is deep
 verified and stored like any other: its manifest, its digests and an entry in the list of deep
 verifications (app, version, cloud region or self-hosted, time; no site address).
 
@@ -83,8 +85,9 @@ before a version that contacts it is released ([release checklist](release.md#re
 and changes to this policy are listed here with the date they take effect.
 
 - Version 1.0.2: if you set a waiting time for new releases, IntactWarden asks GitHub again about a
-  new release while it is held, and stores when GitHub published each release built in your
-  browser and when it last checked it.
+  new release while it is held, stores when GitHub published each release built in your browser
+  and when it last checked it, and stores for 30 days the releases you chose to open within that
+  time.
 - 2026-11-28, version 1.0.1: release files are downloaded through `api.github.com`, so `github.com`
   and `objects.githubusercontent.com` are no longer contacted. IntactWarden needs access to two
   GitHub hosts instead of four: `api.github.com` and `release-assets.githubusercontent.com`.

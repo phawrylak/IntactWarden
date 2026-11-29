@@ -109,12 +109,15 @@ function sensorContribution(event: string): Contribution | null {
 }
 
 /** What a state's action does to its document. */
-function documentAction(state: VerdictState): DocumentAction {
+function documentAction(state: VerdictState, releaseOpened: boolean): DocumentAction {
   switch (stateRow(state).action) {
     case 'deny':
       return 'deny';
     case 'deny-with-auto-retry':
       return 'deny-with-retry';
+    case 'deny-until-opened':
+      // NEW_RELEASE: held until the user opens the release anyway.
+      return releaseOpened ? 'allow' : 'deny';
     default:
       // `deny-unless-tab-allowed` (UNVERIFIED_STYLE, THIRD_PARTY_CODE) denies the item, never the
       // document.
@@ -135,10 +138,16 @@ const STRICTNESS: Readonly<Record<DocumentAction, number>> = {
  * page while a taint source is open. The blocked page
  * and the incident follow this row: a NEW_BUILD under CO_RESIDENT_UNVERIFIED waits for its release.
  */
-function decidingState(state: VerdictState, contributions: readonly Contribution[]): VerdictState {
+function decidingState(
+  state: VerdictState,
+  contributions: readonly Contribution[],
+  releaseOpened: boolean,
+): VerdictState {
   let by = state;
   for (const x of contributions) {
-    const d = STRICTNESS[documentAction(x.state)] - STRICTNESS[documentAction(by)];
+    const d =
+      STRICTNESS[documentAction(x.state, releaseOpened)] -
+      STRICTNESS[documentAction(by, releaseOpened)];
     if (d > 0 || (d === 0 && rankOf(x.state) > rankOf(by))) by = x.state;
   }
   return by;
@@ -184,7 +193,8 @@ function evaluateInner(i: EvaluateInput): Evaluation {
   // build that matches no published release.
   if (s.binding !== null && i.buildStatus === 'withdrawn')
     c.push(contrib('BUILD_UNVERIFIED', 'release-withdrawn'));
-  // Within the user's waiting time for new releases: amber, allowed.
+  // Within the user's waiting time for new releases: amber, and denied until the user opens the
+  // release anyway (remembered per release).
   if (s.binding !== null && i.newRelease !== null) c.push(contrib('NEW_RELEASE', i.newRelease));
   if (!i.permissionGranted) c.push(contrib('PROTECTION_LOST', 'permission-revoked', 'unchecked'));
   for (const sensor of s.sensors) {
@@ -248,8 +258,8 @@ function evaluateInner(i: EvaluateInput): Evaluation {
     state = 'RECOVERING';
   }
   const reasons = reasonsOf(c, state);
-  const by = decidingState(state, c);
-  const action = documentAction(by);
+  const by = decidingState(state, c, i.releaseOpened);
+  const action = documentAction(by, i.releaseOpened);
   const denial =
     action === 'allow'
       ? null

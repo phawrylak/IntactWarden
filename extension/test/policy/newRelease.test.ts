@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import type {CoreRef} from '../../src/contracts.ts';
-import {newReleaseOf} from '../../src/policy/newRelease.ts';
+import {newReleaseOf, waitEnd} from '../../src/policy/newRelease.ts';
 
 const HOUR = 60 * 60 * 1000;
 const RELEASED = Date.UTC(2026, 10, 20, 10, 0, 0);
@@ -43,6 +43,14 @@ describe('the waiting time for new releases', () => {
     const bundled: CoreRef = {...ref({source: 'bundled'})};
     delete (bundled as {releasedAt?: number}).releasedAt;
     expect(newReleaseOf(bundled, 72, RELEASED + HOUR)).toBeNull();
+  });
+
+  it('ends the waiting time the given hours after the release time', () => {
+    expect(waitEnd(ref(), 6)).toBe(RELEASED + 6 * HOUR);
+    expect(waitEnd(ref(), 0)).toBeNull();
+    const bundled: CoreRef = {...ref({source: 'bundled'})};
+    delete (bundled as {releasedAt?: number}).releasedAt;
+    expect(waitEnd(bundled, 6)).toBeNull();
   });
 
   it('counts whole hours up to 72', () => {

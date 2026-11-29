@@ -39,6 +39,7 @@ const LOCAL_SHAPE: Readonly<Record<keyof LocalStorageSchema, (v: unknown) => boo
   'l:v1:jobs': Array.isArray,
   'l:v1:github': () => true,
   'l:v1:incidents': Array.isArray,
+  'l:v1:openedReleases': isObject,
 };
 
 const KNOWN_LOCAL = new Set<string>(Object.values(LOCAL_KEYS));

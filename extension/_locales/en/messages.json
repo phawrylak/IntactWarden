@@ -44,6 +44,54 @@
   "blocked_btn_retry": {
     "message": "Retry"
   },
+  "blocked_new_release_heading": {
+    "message": "This release is new"
+  },
+  "blocked_new_release_sentence": {
+    "message": "Every file of this page matches its GitHub release, $VERSION$, published $DATE$.",
+    "description": "Placeholders: $VERSION$, $DATE$.",
+    "placeholders": {
+      "version": {
+        "content": "$1"
+      },
+      "date": {
+        "content": "$2"
+      }
+    }
+  },
+  "blocked_new_release_sentence_undated": {
+    "message": "Every file of this page matches its GitHub release, $VERSION$.",
+    "description": "Placeholders: $VERSION$.",
+    "placeholders": {
+      "version": {
+        "content": "$1"
+      }
+    }
+  },
+  "blocked_new_release_why": {
+    "message": "New releases are sometimes withdrawn in their first hours, when someone finds that they are harmful, so IntactWarden waits before it opens one, for as long as you set in Settings. If you can, wait before you unlock your vault."
+  },
+  "blocked_new_release_until": {
+    "message": "The page opens by itself after $TIME$, once IntactWarden has checked on GitHub that the release is still there unchanged.",
+    "description": "Placeholders: $TIME$.",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "blocked_new_release_checking": {
+    "message": "The waiting time has passed. IntactWarden is checking on GitHub that the release is still there unchanged; the page opens by itself once it has."
+  },
+  "blocked_btn_open_anyway": {
+    "message": "Open anyway"
+  },
+  "blocked_open_anyway_hint": {
+    "message": "Open anyway opens this release in every tab and is remembered (in a private window, until you close the last one). Its pages stay New release (amber) until the waiting time ends."
+  },
+  "blocked_open_failed": {
+    "message": "IntactWarden could not open the release. Reload the page and try again."
+  },
   "blocked_confirm_hint": {
     "message": "Unlock your vault on this page only if you trust whoever runs this server and know why it serves this build: code that is not verified, or an old release with known flaws, can expose your master password and everything in your vault."
   },
@@ -928,7 +976,7 @@
     "message": "Wait before using a new release (hours)"
   },
   "options_release_wait_hint": {
-    "message": "For this many hours after GitHub publishes a release, its pages are New release (amber), so you can wait before you unlock your vault: new releases are sometimes withdrawn in their first hours, when someone finds that they are harmful. Meanwhile IntactWarden asks GitHub again whether the release is still there. 0 turns this off; at most $MAX$.",
+    "message": "For this many hours after GitHub publishes a release, its pages wait behind a page that says the release is new, so you can wait before you unlock your vault: new releases are sometimes withdrawn in their first hours, when someone finds that they are harmful. Open anyway on that page opens the release; its pages are then New release (amber) until the time ends. Meanwhile IntactWarden asks GitHub again whether the release is still there. 0 turns this off; at most $MAX$.",
     "description": "Placeholders: $MAX$.",
     "placeholders": {
       "max": {
