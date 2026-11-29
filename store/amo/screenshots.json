@@ -1,0 +1,39 @@
+{
+  "screenshots": [
+    {
+      "file": "screenshots/1-popup-verified.png",
+      "caption": {
+        "en-US": "The toolbar popup on vault.bitwarden.com: every file the page loaded matches the GitHub release.",
+        "pl": "Okienko na vault.bitwarden.com: każdy plik wczytany przez stronę zgadza się z wydaniem na GitHubie."
+      }
+    },
+    {
+      "file": "screenshots/2-blocked-mismatch.png",
+      "caption": {
+        "en-US": "A server sent a page that differs from its release, so IntactWarden blocked it before it ran.",
+        "pl": "Serwer wysłał stronę różną od swojego wydania, więc IntactWarden zablokował ją, zanim się uruchomiła."
+      }
+    },
+    {
+      "file": "screenshots/3-details.png",
+      "caption": {
+        "en-US": "Details list every file the page loaded, with the expected and the observed hash.",
+        "pl": "Szczegóły pokazują każdy plik wczytany przez stronę, z oczekiwanym i zaobserwowanym skrótem."
+      }
+    },
+    {
+      "file": "screenshots/4-settings.png",
+      "caption": {
+        "en-US": "Add your own Bitwarden or Vaultwarden server in Settings; IntactWarden asks for access to that server only.",
+        "pl": "W Ustawieniach dodasz własny serwer Bitwarden lub Vaultwarden; IntactWarden poprosi o dostęp tylko do niego."
+      }
+    },
+    {
+      "file": "screenshots/5-new-build.png",
+      "caption": {
+        "en-US": "On a new build, IntactWarden downloads the matching GitHub release and checks the page before the vault loads.",
+        "pl": "Przy nowej kompilacji IntactWarden pobiera odpowiednie wydanie z GitHuba i sprawdza stronę, zanim sejf się wczyta."
+      }
+    }
+  ]
+}
