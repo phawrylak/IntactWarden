@@ -10,6 +10,17 @@ All notable changes to this project are documented here. The project follows
   once**, or cached before IntactWarden started, could then be used unchecked by a later page.
   IntactWarden now has Firefox empty those caches when it starts and before each page of a
   protected site loads.
+- **Minimum web vault versions**: a release older than this IntactWarden version accepts is now
+  blocked as Build not verified, even if it matches its GitHub release, as old releases can have
+  flaws that are publicly known. On the Bitwarden cloud that is a release from before the month
+  three months before this IntactWarden version came out; on your own server, from before the month
+  twelve months before. Every release raises both. On your own server **Proceed once** still lets
+  such a page through.
+- **Stricter on the Bitwarden cloud**: a build older than the newest one this browser saw on the
+  cloud is now blocked as Build not verified instead of shown as Older build, and Build not
+  verified has no **Proceed once** there. GitHub normally has a release before the cloud runs it,
+  so this state is unusual on the cloud: use the Bitwarden apps and try again later. Your own server
+  is unchanged.
 - **A simpler popup**: clicking the icon shows the state's shield, a sentence, the site, the
   release it runs and what to do; in most states it fits Firefox's popup without scrolling.
   **Details** shows where the code comes from, what was checked (one tile per kind of file) and

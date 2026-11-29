@@ -13,7 +13,11 @@ A release is one `MAJOR.MINOR.PATCH` version, one signed tag
 
 1. **Prepare** the version in both files, a [CHANGELOG](../CHANGELOG.md) entry dated with the day of
    the tag (the tag's source tarball includes it), complete English and Polish strings, and a
-   [privacy policy](privacy.md) that still lists every network request.
+   [privacy policy](privacy.md) that still lists every network request. Raise the minimum web vault
+   versions in `extension/src/policy/minimumVersion.ts` for that date: the Bitwarden cloud's to
+   the month three months before it, the self-hosted one to the month twelve months before
+   (release in 2026-11: `2026.8.0` and `2025.11.0`). `minimumVersion.test.ts` fails until they
+   match the newest dated CHANGELOG entry.
 2. **Merge** the pull request once `ci.yml` is green, then push the signed, annotated tag
    `v<version>` on `main`.
 3. **Build and attest** with `release-extension.yml`. Check `SHA256SUMS` and the provenance

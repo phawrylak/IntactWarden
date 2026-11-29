@@ -58,11 +58,11 @@ address after `?` or `#`.
 | State | Meaning | What to do |
 |---|---|---|
 | New build | The site runs a release IntactWarden does not have yet; your browser is fetching it from GitHub | Wait; the page reloads by itself |
-| Build not verified | No GitHub release explains the build: it is unpublished, custom or cannot be downloaded. On the Bitwarden cloud it can be a release not yet on GitHub, which IntactWarden cannot tell apart from a build served only to you | Blocked, with **Retry** and **Proceed once** ([blocked pages](#when-a-page-is-blocked)) |
+| Build not verified | No GitHub release explains the build (unpublished, custom or it cannot be downloaded), or the release is too old: below the [minimum version](#minimum-versions), or on the Bitwarden cloud older than one this browser already saw there | Blocked ([blocked pages](#when-a-page-is-blocked)). On your own server, **Retry** or **Proceed once**; on the Bitwarden cloud, stop and try again later |
 | Unverified page on this site | Another open page of the site runs code nobody verified, and could control this tab | Close that page and any tab it opened, then reload |
 | Third-party code | The page wants a payment script that no release contains | See [paying Bitwarden](#paying-bitwarden) |
 | Server stylesheet not accepted | A Vaultwarden server's own stylesheet does more than hide standard elements; it is replaced with an empty one | Ask the admin ([generated pages](#pages-your-server-generates)) |
-| Older build | Older than the newest build this browser has seen on the site; allowed | Usually a cache that is behind; on your own server, upgrade |
+| Older build | Your own server serves a build older than the newest one this browser has seen there; allowed. On the Bitwarden cloud an older build is Build not verified instead | Usually a cache that is behind; otherwise upgrade the server |
 | Recovering | The page matches its release, but an alert for the site is still open | Work through the [recovery checklist](#alerts-and-recovery) |
 
 ### Red: evidence of an attack, or no check
@@ -79,15 +79,31 @@ A blocked page never ran. It shows the state, the address and the hashes, with *
 **Retry**.
 
 - **Mismatch, Disputed, Protection lost:** no way past other than turning IntactWarden off.
-- **Build not verified:** if fetching the release failed, **Retry** asks GitHub again and loads the
-  page once the release is checked. Otherwise tick the confirmation and choose **Proceed once**: it
-  loads exactly this page once, in this tab, and logs it. A modified server looks the same as an
-  unpublished build, so proceed only if you trust whoever runs the server.
+- **Build not verified on the Bitwarden cloud:** this is unusual. GitHub normally has a release
+  before the cloud runs it, and the cloud does not go back to older builds, so IntactWarden cannot
+  tell this build apart from one served only to you. There is no way past it: stop, use the
+  Bitwarden apps for now and try again later. If fetching the release failed, **Retry** asks GitHub
+  again.
+- **Build not verified on your own server:** if fetching the release failed, **Retry** asks GitHub
+  again and loads the page once the release is checked. Otherwise tick the confirmation and choose
+  **Proceed once**: it loads exactly this page once, in this tab, and logs it. A modified server
+  looks the same as an unpublished build, so proceed only if you trust whoever runs the server. For
+  a release below the minimum version, upgrade the server; until then **Proceed once** is the
+  admin's way in.
 - **New build:** the page shows the download and reloads by itself. If that fails for 10 minutes,
   it becomes Build not verified.
 - **Not covered:** always blocked ([generated pages](#pages-your-server-generates)).
 
 A payment script or a rejected server stylesheet is blocked on its own; the page keeps working.
+
+### Minimum versions
+
+Old releases can have flaws that are fixed and publicly known by now, so each IntactWarden version
+blocks web vault releases older than a minimum, as Build not verified, even when they match their
+GitHub release. On the Bitwarden cloud the minimum is the release of the month three months before
+that IntactWarden version came out; on your own server, Bitwarden or Vaultwarden, the release of the
+month twelve months before. Release numbers start with the year and month (`2026.8.0`), and every
+IntactWarden release raises both minimums.
 
 ## Alerts and recovery
 
@@ -192,7 +208,8 @@ More: [security model](security.md).
 |---|---|
 | A "!" badge on every site | Site access was revoked: **Setup checklist** → **Grant access** |
 | New build does not go away | GitHub cannot be reached, or its limit of 60 requests an hour per network address is used up. After 10 minutes the page becomes Build not verified, with **Retry**. **Settings** → **Deep verify and trust data** shows the limit |
-| Build not verified on a site that verified before | The new release may not be on GitHub yet. Choose **Retry** later rather than **Proceed once** |
+| Build not verified on a site that verified before | On the Bitwarden cloud this is unusual: stop, use the Bitwarden apps and try again later. On your own server the new release may not be on GitHub yet: choose **Retry** later rather than **Proceed once** |
+| Build not verified on your own server after IntactWarden updated | Its release is now below the [minimum version](#minimum-versions): upgrade the server |
 | Protection lost after an update, or after two very quick reloads | Reload once more |
 | Mismatch for one file right after you pressed **Stop** | A stopped load can cut a file short. Reload; if Mismatch returns, treat it as an attack |
 | Mismatch or Protection lost after a proxy change | See [reverse proxies](#reverse-proxies) |

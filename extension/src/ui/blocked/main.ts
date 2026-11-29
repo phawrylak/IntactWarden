@@ -3,18 +3,20 @@
  * bytes never reached the page. Reads only persisted state (R10).
  *
  * - A denied document: what failed, the path, the whole expected and observed hashes; "Go back",
- *   "Retry" and "Proceed once (unverified)" behind a confirmation checkbox (logged by the
- *   background as an incident; scoped to the document hash and this tab). On Build not verified
- *   with a failed release (`view.release`), Retry first asks GitHub for it again (UI_DEEP_VERIFY,
- *   which ignores the stored failure), shows the job's progress, and loads the page once the
- *   release is known.
+ *   "Retry" and, on Build not verified on a self-hosted server, "Proceed once" behind a
+ *   confirmation checkbox (logged by the background as an incident; scoped to the document hash
+ *   and this tab); on the Bitwarden cloud Build not verified has no way past it. On Build not
+ *   verified with a failed release (`view.release`), Retry first asks GitHub for it again
+ *   (UI_DEEP_VERIFY, which ignores the stored failure), shows the job's progress, and loads the
+ *   page once the release is known.
  * - NEW_BUILD (`view.retry`): the deep verify of the new build and its progress. The page polls
  *   UI_GET_BLOCKED every 60 s and on every JOB_UPDATED broadcast, and reloads the page's origin and
  *   path once the build is known or the background says that only a new load can decide
  *   (`view.reload`). While no job runs for it (GitHub's limit, a failed attempt) the
  *   page says so and "Check now" loads the page again instead of re-reading. Once a reload would
  *   be BUILD_UNVERIFIED (a failed deep verify, the give-up time), the view the background returns
- *   is final, with "Proceed once" and the failed job: the page shows it and stops polling.
+ *   is final, with the failed job (and "Proceed once" on a self-hosted server): the page shows it
+ *   and stops polling.
  *   The fragment of the original URL is never stored, so a hash route restarts at the vault's home.
  */
 
@@ -200,7 +202,10 @@ function render(ctx: PageContext, view: BlockedView, incidentId: string): void {
           {class: 'muted'},
           view.state === 'NOT_COVERED'
             ? t('blocked_not_covered_note')
-            : t('blocked_no_override_note'),
+            : // Build not verified without "Proceed once": the Bitwarden cloud.
+              view.state === 'BUILD_UNVERIFIED' && !view.canProceedOnce
+              ? t('blocked_cloud_note')
+              : t('blocked_no_override_note'),
         ),
   );
 }

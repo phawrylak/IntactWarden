@@ -21,6 +21,7 @@ red.
 | Vaultwarden | The release asset `bw_web_v<v>.tar.gz` of `dani-garcia/bw_web_builds` |
 | Vaultwarden `/css/vaultwarden.css` | Nothing: the server generates it, so a strict validator checks it |
 | A build no release explains | Nothing: it is blocked as Build not verified |
+| A release below the [minimum version](guide.md#minimum-versions) | Nothing: it is blocked as Build not verified, even if it matches its release |
 
 A release file is trusted by the SHA-256 that GitHub lists for it, which this browser pins the first
 time it sees the release. No vendor signature is checked: Bitwarden publishes none for its web
@@ -31,16 +32,17 @@ pending, the extension is healthy and has its permissions, no unverified page is
 and no alert is open for it. A file the page loads later can still turn it red.
 
 Three things can get past a block, none for Mismatch or Disputed and none giving green: **Proceed
-once** for a build no release explains (that page, that tab, once; logged), **allowing a server
-stylesheet** for one tab, and **allowing a Bitwarden payment script** for one page load after a
-consent text. While such a page is open, the site's other pages are amber.
+once** on your own server for a build no release explains or a release below the minimum version
+(that page, that tab, once; logged; never on the Bitwarden cloud), **allowing a server stylesheet**
+for one tab, and **allowing a Bitwarden payment script** for one page load after a consent text.
+While such a page is open, the site's other pages are amber.
 
 ## Threats and countermeasures
 
 | Threat | Countermeasure | Limit |
 |---|---|---|
 | The vendor's server or CDN serves modified code, to everyone or to one user | Every browser checks the bytes it received against manifests built from GitHub releases; the CSP floor; a guard on headers that could pull in other code | A build that names no known release is only Build not verified (amber): one browser cannot show that others got something else |
-| Old files, mixed builds, rollback | One manifest per page; the newest build seen per site | An older genuine build is allowed, as Older build (amber) |
+| Old files, mixed builds, rollback, an old release with known flaws | One manifest per page; a minimum version per deployment, raised with every IntactWarden release (the Bitwarden cloud: three months back, your own server: twelve); the newest build seen per site, an older one blocked on the Bitwarden cloud | On your own server an older genuine build above the minimum is allowed, as Older build (amber); a fresh install has seen no build yet; the minimums move only with IntactWarden releases |
 | Code without a file (`eval`, `blob:`, inline handlers) | An enforced CSP floor; an in-page sensor | Such code cannot be hashed, only forbidden |
 | Redirects and headers | Undeclared redirects and `Refresh` are cancelled, `Link` is stripped, content types are checked | — |
 | A service worker | No protected app registers one; one that does, or controls a page, is Mismatch | What a worker answers from elsewhere runs; the tab is red until the site's data is cleared |

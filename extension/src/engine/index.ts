@@ -62,7 +62,7 @@ import {createSessionStore, type SessionStore} from '../platform/storage.ts';
 import type {Ext} from '../platform/webext.ts';
 import {bindDocument} from '../policy/bind.ts';
 import {classifyServerPath} from '../policy/classify.ts';
-import {decisionFor, evaluateSession, meetsAlert} from '../policy/evaluate.ts';
+import {decisionFor, evaluateSession, meetsAlert, offersProceedOnce} from '../policy/evaluate.ts';
 import {headerGuard} from '../policy/headerGuard.ts';
 import {taintSourceClass} from '../policy/taint.ts';
 import {decideUnknownBuild} from '../policy/unknownBuild.ts';
@@ -1768,6 +1768,8 @@ class EngineImpl implements EngineRuntime {
         engineHealthy: !this.#startFailed,
         permissionGranted: po?.granted ?? false,
         rollback: s.binding !== null && this.#alerts.isRollback(s.origin, s.binding.version),
+        // An origin no longer registered is PROTECTION_LOST anyway; the stricter rules apply.
+        deploymentKind: po?.deployment.kind ?? 'cloud',
       });
     } catch (e) {
       // Building the input threw (R1): this catch is what still publishes PROTECTION_LOST.
@@ -1777,7 +1779,7 @@ class EngineImpl implements EngineRuntime {
         reasons: ['internal-error'],
         flags: [],
         action: 'deny',
-        denial: {state: 'PROTECTION_LOST', reasons: ['internal-error']},
+        denial: {state: 'PROTECTION_LOST', reasons: ['internal-error'], proceedOnce: false},
         alert: null,
         unverifiedCode: s.unverifiedCode === 'ran' ? 'ran' : 'unchecked',
         newRed: s.state !== 'PROTECTION_LOST',
@@ -2130,8 +2132,8 @@ class EngineImpl implements EngineRuntime {
     if (inc.state === 'NEW_BUILD') {
       const s = this.#sessions.all().find(x => x.incidentId === incidentId && x.blocked);
       const po = this.#d.registry.lookup(inc.origin);
-      // The page of a NEW_BUILD denial shows BUILD_UNVERIFIED, with "Proceed once", once a reload
-      // would get it (a failed deep verify, the give-up time).
+      // The page of a NEW_BUILD denial shows BUILD_UNVERIFIED (with "Proceed once" on a
+      // self-hosted server) once a reload would get it (a failed deep verify, the give-up time).
       const now = this.#deniedNow(s, po);
       if (now === 'reload') reload = true;
       else if (now !== null) {
@@ -2156,9 +2158,10 @@ class EngineImpl implements EngineRuntime {
     }
     // Build not verified because deep verify of the release the document named failed, or is
     // still retried in the background: Retry on the page asks GitHub for it again at once (a user
-    // deep verify ignores a stored failure and joins a running job) before it loads the page.
+    // deep verify ignores a stored failure and joins a running job) before it loads the page. Not
+    // for a release below the minimum version, which stays denied whatever GitHub has.
     let release: ReleaseKey | null = null;
-    if (state === 'BUILD_UNVERIFIED') {
+    if (state === 'BUILD_UNVERIFIED' && !reasons.includes('below-minimum')) {
       const s = this.#sessions.all().find(x => x.incidentId === incidentId && x.blocked);
       const po = this.#d.registry.lookup(inc.origin);
       const key = s === undefined || po === null ? null : hintedKey(s, po);
@@ -2182,7 +2185,10 @@ class EngineImpl implements EngineRuntime {
       reasons,
       expected: inc.expected,
       observed: inc.observed,
-      canProceedOnce: stateRow(state).proceed_once === true,
+      canProceedOnce: offersProceedOnce(
+        state,
+        this.#d.registry.lookup(inc.origin)?.deployment.kind ?? 'cloud',
+      ),
       retry: state === 'NEW_BUILD',
       ...(reload ? {reload: true} : {}),
       ...(release !== null ? {release} : {}),

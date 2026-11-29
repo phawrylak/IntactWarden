@@ -7,12 +7,15 @@
  * document differs at one of its manifest paths), DISPUTED `pin-changed` (GitHub contradicts a
  * pin) or BUILD_UNVERIFIED (`not-derivable`, `selfhost-unpublished`, `image-only-release`; also a
  * release still not fetched GIVE_UP_MS after its first deep verify, whose due retries then run in
- * the background). A release that becomes known verifies the next load of the page; a page let
- * through by "Proceed once" stays BUILD_UNVERIFIED (flagged RETRO) or turns MISMATCH. Missing data
- * is never red: a build nobody can explain stays amber.
+ * the background). A hinted release below the deployment's minimum version is BUILD_UNVERIFIED
+ * `below-minimum` without a deep verify: it would be denied whatever GitHub has. A release that
+ * becomes known verifies the next load of the page; a page let through by "Proceed once" stays
+ * BUILD_UNVERIFIED (flagged RETRO) or turns MISMATCH. Missing data is never red: a build nobody
+ * can explain stays amber.
  */
 
 import type {Contribution, DecideUnknownBuild, UnknownBuildInput} from '../contracts.ts';
+import {belowMinimum} from './minimumVersion.ts';
 
 export const GIVE_UP_MS = 10 * 60 * 1000;
 
@@ -46,6 +49,10 @@ export const decideUnknownBuild: DecideUnknownBuild = i => {
   if (st.k === 'known') {
     if (!i.differsAtManifestPath) return {k: 'final', contribution: unverifiable(i)};
     return {k: 'final', contribution: {state: 'MISMATCH', reason: 'release-differs'}};
+  }
+  // Denied whatever GitHub has: nothing to download.
+  if (belowMinimum(i.deploymentKind, i.hint.version)) {
+    return {k: 'final', contribution: {state: 'BUILD_UNVERIFIED', reason: 'below-minimum'}};
   }
   if (st.k === 'working') {
     // Past the give-up time, a background retry (the `ensure` of a final decision, below) keeps

@@ -168,6 +168,32 @@ export function bwSelfhostCore(version: string, files: Record<string, BwFile>): 
   return {ref, core, fileIndex: fileIndexOf(core.files)};
 }
 
+/** A synthetic Bitwarden cloud-us release core (static-exact hosting, release-derived). */
+export function bwCloudCore(version: string, files: Record<string, BwFile>): LoadedCore {
+  const {core: selfhost, fileIndex} = bwSelfhostCore(version, files);
+  const variant = 'cloud-us';
+  const buildId = buildIdOf({app: 'bitwarden-web', variant, version});
+  const core: CoreManifest = {
+    ...selfhost,
+    build_id: buildId,
+    variant,
+    routing: {hosting: 'static-exact', base_path: '/', index: '/index.html'},
+  };
+  const ref: CoreRef = {
+    buildId,
+    app: 'bitwarden-web',
+    variant,
+    version,
+    assurance: 'release-derived',
+    sha256: sha(utf8(JSON.stringify(core))),
+    size: 1000,
+    source: 'bundled',
+    addedAt: 0,
+    status: 'current',
+  };
+  return {ref, core, fileIndex};
+}
+
 /** A Bitwarden self-hosted instance on loopback (deployment `self-hosted`: the COMMERCIAL build). */
 export function bwSelfhostOrigin(): ProtectedOrigin {
   const instance: InstanceRecord = {
@@ -211,10 +237,12 @@ export function vwOrigin(granted = true): ProtectedOrigin {
   };
 }
 
+export const CLOUD_ORIGIN = 'https://vault.bitwarden.com';
+
 export function bwCloudOrigin(): ProtectedOrigin {
   const deployment = bitwardenWeb.deployments.find(d => d.id === 'cloud-us')!;
   return {
-    origin: 'https://vault.bitwarden.com',
+    origin: CLOUD_ORIGIN,
     app: 'bitwarden-web',
     profile: bitwardenWeb,
     deployment,

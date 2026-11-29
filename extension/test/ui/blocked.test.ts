@@ -4,14 +4,23 @@
  * `ui/blocked.html#<incident>`; the real `engine.blockedView()` and `shouldReload()` then decide
  * what the page shows and whether it reloads. A deep-verify job that finished before the document
  * was denied is not the one the page waits for, so it must never trigger a reload (the page would
- * re-request the vault and write a new incident on every round).
+ * re-request the vault and write a new incident on every round). On Build not verified the page
+ * offers "Proceed once" on a self-hosted server, never on the Bitwarden cloud.
  */
 
 import {describe, expect, it} from 'vitest';
 import {buildIdOf, type DeepVerifyJobView} from '../../src/contracts.ts';
-import {shouldReload} from '../../src/ui/shared/blocking.ts';
+import {blockedPageView, shouldReload} from '../../src/ui/shared/blocking.ts';
 import {details} from '../engine/helpers/fakeExt.ts';
-import {bytes, createWorld, VW_ORIGIN, vwOrigin, type World} from '../engine/helpers/world.ts';
+import {
+  bwCloudOrigin,
+  bytes,
+  CLOUD_ORIGIN,
+  createWorld,
+  VW_ORIGIN,
+  vwOrigin,
+  type World,
+} from '../engine/helpers/world.ts';
 
 const HTML = [{name: 'Content-Type', value: 'text/html; charset=utf-8'}];
 const INDEX = bytes(
@@ -35,10 +44,10 @@ function job(partial: Partial<DeepVerifyJobView>): DeepVerifyJobView {
 let seq = 0;
 
 /** Loads the vault home in tab 1 and returns the URL the backend sent the tab to, if any. */
-async function loadVault(w: World): Promise<string | null> {
+async function loadVault(w: World, origin = VW_ORIGIN): Promise<string | null> {
   const id = `doc${++seq}`;
   const before = w.env.tabsUpdated.length;
-  const d = details({requestId: id, url: `${VW_ORIGIN}/`, type: 'main_frame', tabId: 1});
+  const d = details({requestId: id, url: `${origin}/`, type: 'main_frame', tabId: 1});
   await w.env.webRequest.onBeforeRequest.fire(d);
   await w.env.webRequest.onHeadersReceived.fire({...d, statusCode: 200, responseHeaders: HTML});
   w.env.onCommitted.emit({tabId: 1, frameId: 0, parentFrameId: -1, url: d.url, timeStamp: 0});
@@ -131,8 +140,38 @@ describe('blocked page on Build not verified', () => {
       retryAt: null,
     });
     const view = await w.engine.blockedView(incidentOf(await loadVault(w)));
-    expect(view).toMatchObject({state: 'BUILD_UNVERIFIED', retry: false, release: hinted});
+    expect(view).toMatchObject({
+      state: 'BUILD_UNVERIFIED',
+      retry: false,
+      release: hinted,
+      // A self-hosted server: "Proceed once" stays the way past.
+      canProceedOnce: true,
+    });
+    expect(blockedPageView(view!).canProceedOnce).toBe(true);
     expect(trust.ensured).toEqual([]);
+  });
+
+  it('on the Bitwarden cloud offers Retry but no "Proceed once"', async () => {
+    const w = await createWorld({origins: [bwCloudOrigin()]});
+    w.registry.hint = {version: '2026.11.0', at: 0};
+    const release = {app: 'bitwarden-web', variant: 'cloud-us', version: '2026.11.0'} as const;
+    // GitHub does not list the release the cloud names.
+    w.trust.states.set(buildIdOf(release), {
+      k: 'failed',
+      failure: 'release-not-found',
+      transient: false,
+      at: w.timers.now,
+      retryAt: null,
+    });
+    const view = await w.engine.blockedView(incidentOf(await loadVault(w, CLOUD_ORIGIN)));
+    expect(view).toMatchObject({
+      state: 'BUILD_UNVERIFIED',
+      reasons: ['not-derivable'],
+      retry: false,
+      release,
+      canProceedOnce: false,
+    });
+    expect(blockedPageView(view!).canProceedOnce).toBe(false);
   });
 
   it('names no release while the page waits for deep verify (NEW_BUILD)', async () => {

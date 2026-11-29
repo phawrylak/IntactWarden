@@ -13,12 +13,17 @@ import type {HintResult, MessageType} from '../../src/contracts.ts';
 import {details} from './helpers/fakeExt.ts';
 import {
   BW_ORIGIN,
+  bwCloudCore,
+  bwCloudOrigin,
   bwSelfhostCore,
   bwSelfhostOrigin,
   bytes,
+  CLOUD_ORIGIN,
   createWorld,
+  sha,
   VW_ORIGIN,
   vwCore,
+  vwOrigin,
   type World,
 } from './helpers/world.ts';
 
@@ -38,6 +43,34 @@ async function open(w: World, tab: number, path = '/', body = INDEX): Promise<st
   await w.settle();
   return w.backend.docKeyFor({tab, frame: 0, url: `${VW_ORIGIN}${path}`})!;
 }
+
+/**
+ * Loads `body` as the home page of `origin` in `tab`: what reached the page, and the incident of the
+ * blocked page the tab was sent to (null when it was not).
+ */
+async function load(
+  w: World,
+  origin: string,
+  tab: number,
+  body: Uint8Array,
+): Promise<{output: Uint8Array; blocked: string | null}> {
+  const req = `n${seq++}`;
+  const url = `${origin}/`;
+  const before = w.env.tabsUpdated.length;
+  const d = details({requestId: req, url, type: 'main_frame', tabId: tab});
+  await w.env.webRequest.onBeforeRequest.fire(d);
+  await w.env.webRequest.onHeadersReceived.fire({...d, statusCode: 200, responseHeaders: HTML});
+  w.env.onCommitted.emit({tabId: tab, frameId: 0, parentFrameId: -1, url, timeStamp: 0});
+  w.env.filters.get(req)!.respond(body);
+  await w.settle();
+  const to = w.env.tabsUpdated.slice(before).at(-1)?.url ?? null;
+  return {
+    output: w.env.filters.get(req)!.output,
+    blocked: to === null ? null : decodeURIComponent(to.slice(to.indexOf('#') + 1)),
+  };
+}
+
+const same = (a: Uint8Array, b: Uint8Array): boolean => Buffer.from(a).equals(Buffer.from(b));
 
 describe('engine', () => {
   it('liveness: a taint source lives while its frame does, whatever time passes; the tab removal ends it', async () => {
@@ -91,7 +124,7 @@ describe('engine', () => {
     expect((await w.engine.details(1))?.docs[0]?.dispute).toEqual(disputed);
   });
 
-  it('ROLLBACK: an origin that served a newer release before now serves an older one (amber, released)', async () => {
+  it('ROLLBACK: a self-hosted origin that served a newer release before now serves an older one (amber, released)', async () => {
     // The producer path (alerts.lastSeen → isRollback → evaluate) end to end.
     const NEW = bytes('<!doctype html><html>2026.10.1</html>');
     const OLD = bytes('<!doctype html><html>2026.9.0</html>');
@@ -134,6 +167,99 @@ describe('engine', () => {
     expect(w.env.local.data.get('l:v1:lastSeen'), label).toMatchObject({
       [VW_ORIGIN]: {version: '2026.10.1'},
     });
+  });
+
+  it('a rollback on the Bitwarden cloud is denied like Build not verified, with no "Proceed once"', async () => {
+    const NEW = bytes('<!doctype html><html>cloud 2026.10.1</html>');
+    const OLD = bytes('<!doctype html><html>cloud 2026.9.0</html>');
+    const w = await createWorld({
+      origins: [bwCloudOrigin()],
+      cores: [
+        bwCloudCore('2026.10.1', {'/index.html': {bytes: NEW}}),
+        bwCloudCore('2026.9.0', {'/index.html': {bytes: OLD}}),
+      ],
+    });
+    // An older release before any newer one was seen is not a rollback.
+    expect(same((await load(w, CLOUD_ORIGIN, 1, OLD)).output, OLD)).toBe(true);
+    expect((await w.tab(1))?.state).toBe('VERIFIED');
+    expect(same((await load(w, CLOUD_ORIGIN, 1, NEW)).output, NEW)).toBe(true);
+    const r = await load(w, CLOUD_ORIGIN, 2, OLD);
+    expect(r.output).toHaveLength(0);
+    expect(await w.engine.blockedView(r.blocked!)).toMatchObject({
+      state: 'BUILD_UNVERIFIED',
+      reasons: ['rollback'],
+      retry: false,
+      canProceedOnce: false,
+    });
+    // Amber, no alert: nothing points to an attack.
+    expect(w.sinks.alerts).toEqual([]);
+    // No page offers "Proceed once" here, and an allowance would not release it either.
+    await w.engine.allowForTab(2, {k: 'proceed-once', sha256: sha(OLD)});
+    expect((await load(w, CLOUD_ORIGIN, 2, OLD)).output).toHaveLength(0);
+    expect(w.env.local.data.get('l:v1:lastSeen')).toMatchObject({
+      [CLOUD_ORIGIN]: {version: '2026.10.1'},
+    });
+  });
+
+  it('a release below the minimum version on a fresh install is denied without a deep verify; on a self-hosted server "Proceed once" gets past it', async () => {
+    // No core and no build seen before: only the server's version hint names the release.
+    const page = bytes('<!doctype html><html>2025.6.0</html>');
+    const w = await createWorld({cores: []});
+    w.registry.hint = {version: '2025.6.0', at: 0};
+    const denied = await load(w, VW_ORIGIN, 1, page);
+    expect(denied.output).toHaveLength(0);
+    const view = await w.engine.blockedView(denied.blocked!);
+    expect(view).toMatchObject({
+      state: 'BUILD_UNVERIFIED',
+      reasons: ['below-minimum'],
+      retry: false,
+      canProceedOnce: true,
+    });
+    // Nothing to download: it is denied whatever GitHub has, and Retry only loads the page again.
+    expect(view).not.toHaveProperty('release');
+    expect(w.trust.ensured).toEqual([]);
+    expect(w.sinks.alerts).toEqual([]);
+    // The admin's way past it: this page, this tab, once.
+    await w.engine.allowForTab(1, {k: 'proceed-once', sha256: sha(page)});
+    expect(same((await load(w, VW_ORIGIN, 1, page)).output, page)).toBe(true);
+    expect(await w.tab(1)).toMatchObject({state: 'BUILD_UNVERIFIED', reasons: ['below-minimum']});
+    expect((await load(w, VW_ORIGIN, 1, page)).output).toHaveLength(0);
+  });
+
+  it('a release below the minimum version is denied although it matches its GitHub release', async () => {
+    const OLD = bytes('<!doctype html><html>2025.10.0</html>');
+    const w = await createWorld({cores: [vwCore('2025.10.0', {'/index.html': OLD})]});
+    const r = await load(w, VW_ORIGIN, 1, OLD);
+    expect(r.output).toHaveLength(0);
+    expect(await w.engine.blockedView(r.blocked!)).toMatchObject({
+      state: 'BUILD_UNVERIFIED',
+      reasons: ['below-minimum'],
+      canProceedOnce: true,
+    });
+    expect(w.sinks.alerts).toEqual([]);
+  });
+
+  it('Build not verified: "Proceed once" gets past it on a self-hosted server, never on the Bitwarden cloud', async () => {
+    const page = bytes('<!doctype html><html>a build no release explains</html>');
+    for (const [origin, po, reason, passes] of [
+      [VW_ORIGIN, vwOrigin(), 'selfhost-unpublished', true],
+      [CLOUD_ORIGIN, bwCloudOrigin(), 'not-derivable', false],
+    ] as const) {
+      const w = await createWorld({origins: [po]});
+      // The server names no version: nothing to fetch, so the decision is final at once.
+      w.registry.hint = {version: null, at: 0};
+      const denied = await load(w, origin, 1, page);
+      expect(denied.output, origin).toHaveLength(0);
+      expect(await w.engine.blockedView(denied.blocked!), origin).toMatchObject({
+        state: 'BUILD_UNVERIFIED',
+        reasons: [reason],
+        canProceedOnce: passes,
+      });
+      await w.engine.allowForTab(1, {k: 'proceed-once', sha256: sha(page)});
+      const again = await load(w, origin, 1, page);
+      expect(same(again.output, page), origin).toBe(passes);
+      expect(again.blocked === null, origin).toBe(passes);
+    }
   });
 
   // A protected document is never restored from the back/forward cache: the header guard makes

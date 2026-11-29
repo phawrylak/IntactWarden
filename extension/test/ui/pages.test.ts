@@ -392,13 +392,44 @@ describe('blocked page', () => {
     }
   });
 
+  it('Build not verified: "Proceed once" on a self-hosted server; on the Bitwarden cloud the advice to stop instead', async () => {
+    const cloud = {
+      v: view({
+        origin: 'https://vault.bitwarden.com',
+        state: 'BUILD_UNVERIFIED',
+        reasons: ['not-derivable'],
+        retry: false,
+        canProceedOnce: false,
+      }),
+    };
+    const {app} = await openPage('blocked', {current: blocked(cloud)}, `#${INCIDENT}`);
+    expect(app.textContent).toContain('IntactWarden blocked this page: Build not verified');
+    expect(app.textContent).toContain('GitHub normally has a release before the cloud runs it');
+    expect(app.textContent).toContain('On the Bitwarden cloud there is no way past this block.');
+    expect(app.button('Proceed once')).toBeNull();
+    expect(app.byClass('proceed')).toBeNull();
+    expect(app.button('Retry')).not.toBeNull();
+    const self = {
+      v: view({
+        state: 'BUILD_UNVERIFIED',
+        reasons: ['selfhost-unpublished'],
+        retry: false,
+        canProceedOnce: true,
+      }),
+    };
+    const page = await openPage('blocked', {current: blocked(self)}, `#${INCIDENT}`);
+    expect(page.app.button('Proceed once')).not.toBeNull();
+    expect(page.app.textContent).toContain('Offered only on your own server');
+    expect(page.app.textContent).not.toContain('On the Bitwarden cloud there is no way past');
+  });
+
   it('NEW_BUILD: shows the running deep verify, then reloads the vault once it is done', async () => {
     const current = {v: view({job})};
     const page = await openPage('blocked', {current: blocked(current)}, `#${INCIDENT}`);
     expect(page.title()).toBe('IntactWarden: checking a new build');
     expect(page.app.textContent).toContain('A new build is being checked');
     expect(page.app.textContent).toContain('Downloaded 20 MB of 41.8 MB');
-    expect(page.app.button('Proceed once (unverified)')).toBeNull();
+    expect(page.app.button('Proceed once')).toBeNull();
     expect(page.assigned).toEqual([]);
     current.v = view({job: {...job, phase: 'done', finishedAt: 2}});
     await page.broadcast('JOB_UPDATED');

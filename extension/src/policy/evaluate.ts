@@ -33,6 +33,7 @@ import {
   type UnverifiedCode,
 } from '../contracts.ts';
 import {itemContribution} from './contribution.ts';
+import {belowMinimum} from './minimumVersion.ts';
 
 /**
  * Whether a document in `state` meets the origin alert's condition (the "origin alert" of its
@@ -188,7 +189,18 @@ function evaluateInner(i: EvaluateInput): Evaluation {
   // A document allowed to run a payment script may run code nobody verified, from the
   // moment its floor admits the vendor, whether or not a script element was seen.
   if (s.allowedThirdParty !== null) c.push(contrib('THIRD_PARTY_CODE', s.allowedThirdParty.host));
-  if (s.binding !== null && i.rollback) c.push(contrib('ROLLBACK', null));
+  // A release older than the oldest one accepted for the deployment is denied, genuine or not.
+  if (s.binding !== null && belowMinimum(i.deploymentKind, s.binding.version))
+    c.push(contrib('BUILD_UNVERIFIED', 'below-minimum'));
+  // A build older than the newest one seen on the site: the Bitwarden cloud does not go back to an
+  // older build, so there it is denied; a self-hosted server's admin may, so there it is amber.
+  if (s.binding !== null && i.rollback) {
+    c.push(
+      i.deploymentKind === 'cloud'
+        ? contrib('BUILD_UNVERIFIED', 'rollback')
+        : contrib('ROLLBACK', null),
+    );
+  }
   // The base contribution: the only source of VERIFIED.
   if (s.binding !== null && s.docVerified) c.push(contrib('VERIFIED', null));
 
@@ -231,7 +243,13 @@ function evaluateInner(i: EvaluateInput): Evaluation {
   const by = decidingState(state, c);
   const action = documentAction(by);
   const denial =
-    action === 'allow' ? null : {state: by, reasons: by === state ? reasons : reasonsOf(c, by)};
+    action === 'allow'
+      ? null
+      : {
+          state: by,
+          reasons: by === state ? reasons : reasonsOf(c, by),
+          proceedOnce: offersProceedOnce(by, i.deploymentKind),
+        };
 
   const row = stateRow(state);
   // Sticky for the document's lifetime, like its state (R6).
@@ -250,7 +268,7 @@ function failClosed(i: EvaluateInput): Evaluation {
     reasons: ['internal-error'],
     flags: [],
     action: 'deny',
-    denial: {state: 'PROTECTION_LOST', reasons: ['internal-error']},
+    denial: {state: 'PROTECTION_LOST', reasons: ['internal-error'], proceedOnce: false},
     alert: null,
     unverifiedCode: i?.session?.unverifiedCode === 'ran' ? 'ran' : 'unchecked',
     newRed: i?.session?.state !== 'PROTECTION_LOST',
@@ -266,15 +284,24 @@ export const evaluateSession: EvaluateSession = input => {
 };
 
 /**
+ * Whether "Proceed once" can release a document denied in `state`: its row offers it, and only on a
+ * self-hosted server. On the Bitwarden cloud GitHub has a release before the cloud runs it, so a
+ * build IntactWarden does not accept there is unusual: the blocked page offers no way past it.
+ */
+export function offersProceedOnce(state: VerdictState, kind: 'cloud' | 'self-hosted'): boolean {
+  return stateRow(state).proceed_once === true && kind === 'self-hosted';
+}
+
+/**
  * The backend decision for a document from an evaluation and the tab's allowances: "Proceed once"
- * releases a document whose deciding row offers it.
+ * releases a document whose denial offers it.
  */
 export const decisionFor: DecisionFor = (evaluation, allowances, docSha256) => {
   const denial = evaluation.denial;
   if (evaluation.action === 'allow' || denial === null) return {act: 'allow'};
   if (
     evaluation.action === 'deny' &&
-    stateRow(denial.state).proceed_once === true &&
+    denial.proceedOnce === true &&
     docSha256 !== null &&
     (allowances?.proceedOnce.includes(docSha256) ?? false)
   ) {

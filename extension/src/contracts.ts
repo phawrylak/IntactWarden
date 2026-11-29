@@ -1164,7 +1164,7 @@ export interface BlockedView {
   readonly reasons: readonly string[];
   readonly expected: Sha256Hex | null;
   readonly observed: Sha256Hex | null;
-  /** BUILD_UNVERIFIED and other rows with `proceed_once`. */
+  /** BUILD_UNVERIFIED (rows with `proceed_once`) on a self-hosted server; never on the cloud. */
   readonly canProceedOnce: boolean;
   /** NEW_BUILD: the page shows the deep verify, polls and reloads once the build is known. */
   readonly retry: boolean;
@@ -1267,8 +1267,13 @@ export interface EvaluateInput {
   readonly originAlert: OriginAlert | null;
   readonly engineHealthy: boolean;
   readonly permissionGranted: boolean;
-  /** lastSeen says this origin served a newer version before (ROLLBACK). */
+  /**
+   * lastSeen says this origin served a newer version before: ROLLBACK on a self-hosted server,
+   * BUILD_UNVERIFIED `rollback` on the Bitwarden cloud.
+   */
   readonly rollback: boolean;
+  /** The origin's deployment: the minimum version, the rollback rule and "Proceed once" follow it. */
+  readonly deploymentKind: 'cloud' | 'self-hosted';
 }
 
 /** What happens to the session's document now. */
@@ -1282,9 +1287,14 @@ export interface Evaluation {
   /**
    * The row that denies the document and its reasons: the top state's, or a stricter one below it
    * (a NEW_BUILD document while a taint source makes the top CO_RESIDENT_UNVERIFIED). The decision,
-   * the incident and the blocked page follow it. null when the document is allowed.
+   * the incident and the blocked page follow it. `proceedOnce`: a "Proceed once" allowance for the
+   * document releases it (offersProceedOnce). null when the document is allowed.
    */
-  readonly denial: {readonly state: VerdictState; readonly reasons: readonly string[]} | null;
+  readonly denial: {
+    readonly state: VerdictState;
+    readonly reasons: readonly string[];
+    readonly proceedOnce: boolean;
+  } | null;
   /** Origin alert to raise (red states with evidence), if any. */
   readonly alert: {
     readonly state: VerdictState;

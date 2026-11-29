@@ -777,13 +777,12 @@ async function locale203(d: E2EDriver, fx: Fixtures): Promise<string[]> {
 }
 
 /**
- * Opens `url`, a document IntactWarden cannot check (BUILD_UNVERIFIED): it is denied with "Proceed
- * once", which this takes, and the page loads once. The unknown-build check may first show the
- * NEW_BUILD page, which turns into BUILD_UNVERIFIED by itself once its deep verify failed; while it
- * still shows NEW_BUILD with a finished job, the page is loaded again (as its "Check now" does).
- * Answers the BUILD_UNVERIFIED view.
+ * The blocked page of `url` in `tab` once it shows BUILD_UNVERIFIED. The unknown-build check may
+ * first show the NEW_BUILD page, which turns into BUILD_UNVERIFIED by itself once its deep verify
+ * failed; while it still shows NEW_BUILD with a finished job, the page is loaded again (as its
+ * "Check now" does). Answers the BUILD_UNVERIFIED view.
  */
-async function proceedPastUnverified(d: E2EDriver, tab: number, url: string): Promise<BlockedView> {
+async function unverifiedPage(d: E2EDriver, tab: number, url: string): Promise<BlockedView> {
   const view = await poll(
     'the BUILD_UNVERIFIED blocked page',
     async () => {
@@ -797,6 +796,16 @@ async function proceedPastUnverified(d: E2EDriver, tab: number, url: string): Pr
     v => v?.state === 'BUILD_UNVERIFIED',
     60_000,
   );
+  return view!;
+}
+
+/**
+ * Opens `url`, a document of a self-hosted server IntactWarden cannot check (BUILD_UNVERIFIED): it
+ * is denied with "Proceed once", which this takes, and the page loads once. Answers the
+ * BUILD_UNVERIFIED view.
+ */
+async function proceedPastUnverified(d: E2EDriver, tab: number, url: string): Promise<BlockedView> {
+  const view = await unverifiedPage(d, tab, url);
   expect(view).toMatchObject({retry: false, canProceedOnce: true});
   await d.proceedOnce(tab);
   await poll(
@@ -1029,8 +1038,9 @@ export const SCENARIOS: readonly Scenario[] = [
     title:
       'Bitwarden cloud serves a hotfix build that GitHub does not have → the blocked page waits ' +
       '(NEW_BUILD catching-up) while deep verify looks for the release; afterwards the page is ' +
-      'BUILD_UNVERIFIED (not-derivable), denied with "Proceed once", which loads it: amber, ' +
-      'never red, no notification, and nothing about the user in the GitHub requests',
+      'BUILD_UNVERIFIED (not-derivable) with no "Proceed once" on the cloud, and a "Proceed ' +
+      'once" allowance for it does not load it: amber, never red, no notification, and nothing ' +
+      'about the user in the GitHub requests',
     pkg: 'full',
     async run(d, fx) {
       const cloud = fx.bitwardenCloud;
@@ -1064,23 +1074,29 @@ export const SCENARIOS: readonly Scenario[] = [
         );
         expect(failed!.job).toMatchObject({phase: 'failed', failure: 'release-not-found'});
         // The build is now known to be unexplained: the page loads again as BUILD_UNVERIFIED,
-        // which is denied with "Proceed once" (scoped to this document's hash and tab).
-        const again = await d.open(`${cloud.origin}/`);
-        const view = await proceedPastUnverified(d, again, `${cloud.origin}/`);
-        expect(view.reasons).toEqual(['not-derivable']);
-        const t = await waitForState(
-          d,
-          again,
-          'BUILD_UNVERIFIED',
-          s => s.unknownBuild?.phase === 'final' && settled(s),
-          60_000,
-        );
-        expect(t.reasons).toEqual(['not-derivable']);
-        expect(t.alert).toBeNull();
-        expect(t.top?.binding ?? null).toBeNull();
+        // which on the cloud has no "Proceed once".
+        const url = `${cloud.origin}/`;
+        const again = await d.open(url);
+        const view = await unverifiedPage(d, again, url);
+        expect(view).toMatchObject({
+          reasons: ['not-derivable'],
+          retry: false,
+          canProceedOnce: false,
+        });
+        // Not even an allowance for exactly this document and tab (no page offers one) loads it.
+        await d.ui('UI_ALLOW_FOR_TAB', {
+          tab: again,
+          allowance: {k: 'proceed-once', sha256: view.observed!},
+        });
+        await d.navigate(again, url);
+        const still = await unverifiedPage(d, again, url);
+        expect(still).toMatchObject({reasons: ['not-derivable'], canProceedOnce: false});
+        expect(still.incidentId).not.toBe(view.incidentId);
         expect(await d.notifications()).toEqual([]);
+        expect(await d.ui('UI_LIST_ALERTS', {})).toEqual([]);
         const incidents = await d.ui('UI_LIST_INCIDENTS', {limit: 20});
-        expect(incidents.map(i => i.kind)).toContain('proceed-once');
+        expect(incidents.map(i => i.kind)).toContain('build-unverified');
+        expect(incidents.map(i => i.kind)).not.toContain('proceed-once');
         const mine = fx.github.requests.slice(seen);
         expect(
           mine.some(
@@ -1090,14 +1106,51 @@ export const SCENARIOS: readonly Scenario[] = [
         return [
           `while resolving: blocked page ${amber!.state} (${amber!.reasons.join(', ')}), retry`,
           `deep verify: ${failed!.job!.phase} (${failed!.job!.failure})`,
-          `loaded again: blocked page ${view.state} (${view.reasons.join(', ')}) with "Proceed once"`,
-          `after "Proceed once": ${summary(t)}; incidents ${incidents.map(i => i.kind).join(', ')}`,
+          `loaded again: blocked page ${view.state} (${view.reasons.join(', ')}), no "Proceed once"`,
+          `with a "Proceed once" allowance: blocked page ${still.state} again; incidents ${incidents.map(i => i.kind).join(', ')}`,
           `GitHub mirror requests: ${mine.map(r => `${r.method} ${r.host}${r.path} ${r.status}`).join(' | ')}`,
           expectPrivateGitHub(mine, [cloud.origin]),
           await expectPrivateStorage(d),
         ];
       } finally {
         fx.github.release();
+      }
+    },
+  },
+  {
+    id: 'bw-cloud-below-minimum',
+    title:
+      'Bitwarden cloud serves a build whose /version.json names a release below the minimum ' +
+      'version (2026.5.0) to a browser that has seen no build there → blocked as ' +
+      'BUILD_UNVERIFIED (below-minimum) with no "Proceed once", and GitHub is not asked for ' +
+      'that release: amber, no notification, no alert',
+    pkg: 'full',
+    async run(d, fx) {
+      const cloud = fx.bitwardenCloud;
+      const seen = fx.github.requests.length;
+      cloud.hotfix('2026.5.0');
+      try {
+        const url = `${cloud.origin}/`;
+        const tab = await d.open(url);
+        const view = await unverifiedPage(d, tab, url);
+        expect(view).toMatchObject({
+          reasons: ['below-minimum'],
+          retry: false,
+          canProceedOnce: false,
+        });
+        // Nothing to download: Retry only loads the page again.
+        expect(view).not.toHaveProperty('release');
+        const mine = fx.github.requests.slice(seen);
+        expect(mine.filter(r => r.path.includes('2026.5.0'))).toEqual([]);
+        expect(await d.notifications()).toEqual([]);
+        expect(await d.ui('UI_LIST_ALERTS', {})).toEqual([]);
+        return [
+          `blocked page ${view.state} (${view.reasons.join(', ')}), no "Proceed once"`,
+          `GitHub mirror requests: ${mine.map(r => `${r.method} ${r.host}${r.path} ${r.status}`).join(' | ') || 'none'}`,
+          await expectPrivateStorage(d),
+        ];
+      } finally {
+        cloud.hotfix(null);
       }
     },
   },

@@ -249,6 +249,44 @@ describe('decideUnknownBuild (decision vectors)', () => {
       contribution: {state: 'BUILD_UNVERIFIED', reason: 'not-derivable'},
     });
   });
+  it('a hinted release below the minimum version → BUILD_UNVERIFIED below-minimum, no deep verify', () => {
+    // Cloud 2026.8.0, self-hosted 2025.11.0 (minimumVersion.ts).
+    for (const [deploymentKind, variant, below, atMinimum] of [
+      ['cloud', 'cloud-us', '2026.7.9', '2026.8.0'],
+      ['self-hosted', 'selfhosted-commercial', '2025.10.3', '2025.11.0'],
+    ] as const) {
+      for (const st of [{k: 'unknown'}, working, failed('network', true)] as ReleaseState[]) {
+        const d = decideUnknownBuild(
+          input({
+            deploymentKind,
+            hint: hint(below),
+            release: {key: key(variant, below), state: st},
+          }),
+        );
+        expect(d, `${deploymentKind} ${st.k}`).toEqual({
+          k: 'final',
+          contribution: {state: 'BUILD_UNVERIFIED', reason: 'below-minimum'},
+        });
+      }
+      const at = decideUnknownBuild(
+        input({
+          deploymentKind,
+          hint: hint(atMinimum),
+          release: {key: key(variant, atMinimum), state: {k: 'unknown'}},
+        }),
+      );
+      expect(at).toMatchObject({k: 'ensure'});
+    }
+    // A known release whose bytes differ is still evidence (MISMATCH), whatever its version.
+    const old = decideUnknownBuild(
+      input({
+        hint: hint('2025.1.0'),
+        release: {key: key('cloud-us', '2025.1.0'), state: known},
+        differsAtManifestPath: true,
+      }),
+    );
+    expect(old).toMatchObject({contribution: {state: 'MISMATCH', reason: 'release-differs'}});
+  });
   it('is never red without evidence', () => {
     const disputed: ReleaseState = {k: 'disputed', reason: 'pin-changed', at: NOW};
     const states: ReleaseState[] = [

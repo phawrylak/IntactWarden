@@ -94,8 +94,9 @@ In Firefox, open `about:debugging#/runtime/this-firefox`, choose "Load Temporary
   it from GitHub, checks it against the checksum GitHub lists and builds the manifest. Nothing from
   the vault's server goes into a manifest.
 - **Few ways past.** Code that differs is blocked; only disabling the add-on gets past it. A build
-  that no release explains is blocked too, with "Proceed once" for that page. Payment scripts need
-  your consent for one page load.
+  that no release explains, or a release older than IntactWarden accepts, is blocked too; on your
+  own server "Proceed once" lets that page through. Payment scripts need your consent for one page
+  load.
 - **Honest states.** The toolbar icon shows each tab's state. Green means the code is the code of
   the GitHub release, not that the release is benign
   ([what it does not prove](docs/guide.md#what-intactwarden-does-not-prove)).

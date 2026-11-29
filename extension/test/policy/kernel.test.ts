@@ -729,6 +729,7 @@ function ev(over: Partial<EvaluateInput> = {}, s: Partial<DocumentSessionRecord>
     engineHealthy: true,
     permissionGranted: true,
     rollback: false,
+    deploymentKind: 'self-hosted',
     ...over,
   });
 }
@@ -881,8 +882,37 @@ describe('evaluateSession', () => {
     expect(decisionFor(bu, allowances, null).act).toBe('block');
     // "Proceed once" never releases a red state: no row but BUILD_UNVERIFIED offers it.
     expect(decisionFor(mismatch, {...allowances, proceedOnce: [doc]}, doc).act).toBe('block');
+    // On the Bitwarden cloud Build not verified offers no "Proceed once": an allowance does nothing.
+    expect(bu.denial).toMatchObject({state: 'BUILD_UNVERIFIED', proceedOnce: true});
+    const cloud = ev(
+      {deploymentKind: 'cloud'},
+      {
+        ...unbound,
+        unknownBuild: {
+          since: 0,
+          sha256: 'a'.repeat(64),
+          size: 1,
+          hint: null,
+          attempts: [],
+          decision: {
+            k: 'final',
+            contribution: {state: 'BUILD_UNVERIFIED', reason: 'not-derivable'},
+          },
+        },
+      },
+    );
+    expect(cloud).toMatchObject({
+      state: 'BUILD_UNVERIFIED',
+      action: 'deny',
+      denial: {state: 'BUILD_UNVERIFIED', reasons: ['not-derivable'], proceedOnce: false},
+    });
+    expect(decisionFor(cloud, allowances, doc)).toMatchObject({
+      act: 'block',
+      state: 'BUILD_UNVERIFIED',
+      reason: 'not-derivable',
+    });
   });
-  it('ROLLBACK: a bound build older than the last one seen is amber and allowed', () => {
+  it('ROLLBACK: a bound build older than the last one seen is amber and allowed on a self-hosted server', () => {
     // The engine produces ROLLBACK (alerts.isRollback), so its lattice row must be reachable from
     // evaluateSession.
     const r = ev({rollback: true});
@@ -891,6 +921,55 @@ describe('evaluateSession', () => {
     expect(ev({rollback: true}, {binding: null, docVerified: false}).state).not.toBe('ROLLBACK');
     expect(ev({rollback: true, buildStatus: 'disputed'}).state).toBe('DISPUTED');
     expect(ev({rollback: false}).state).toBe('VERIFIED');
+  });
+  it('a rollback on the Bitwarden cloud is denied like Build not verified, with no "Proceed once"', () => {
+    const doc = 'c'.repeat(64);
+    const allowances = {tab: 1, thirdPartyGrant: null, serverStyles: [], proceedOnce: [doc]};
+    const r = ev({rollback: true, deploymentKind: 'cloud'});
+    expect(r).toMatchObject({
+      state: 'BUILD_UNVERIFIED',
+      reasons: ['rollback'],
+      action: 'deny',
+      alert: null,
+      denial: {state: 'BUILD_UNVERIFIED', reasons: ['rollback'], proceedOnce: false},
+    });
+    expect(decisionFor(r, allowances, doc).act).toBe('block');
+    expect(ev({rollback: false, deploymentKind: 'cloud'}).state).toBe('VERIFIED');
+  });
+  it('a bound release below the minimum version is denied, with "Proceed once" on a self-hosted server only', () => {
+    // Minimums (minimumVersion.ts): cloud 2026.8.0, self-hosted 2025.11.0.
+    const doc = 'c'.repeat(64);
+    const allowances = {tab: 1, thirdPartyGrant: null, serverStyles: [], proceedOnce: [doc]};
+    const self = ev({}, {binding: {...bound, version: '2025.10.0'}});
+    expect(self).toMatchObject({
+      state: 'BUILD_UNVERIFIED',
+      reasons: ['below-minimum'],
+      action: 'deny',
+      alert: null,
+      denial: {state: 'BUILD_UNVERIFIED', reasons: ['below-minimum'], proceedOnce: true},
+    });
+    // A self-hosted admin's way past it: one page, one tab.
+    expect(decisionFor(self, allowances, doc).act).toBe('allow');
+    expect(decisionFor(self, null, doc).act).toBe('block');
+    expect(ev({}, {binding: {...bound, version: '2025.11.0'}}).state).toBe('VERIFIED');
+    // The cloud's minimum is higher: a release a self-hosted server may run is denied there.
+    const older = {...bound, version: '2026.7.0'};
+    expect(ev({}, {binding: older}).state).toBe('VERIFIED');
+    const cloud = ev({deploymentKind: 'cloud'}, {binding: older});
+    expect(cloud).toMatchObject({
+      state: 'BUILD_UNVERIFIED',
+      reasons: ['below-minimum'],
+      denial: {proceedOnce: false},
+    });
+    expect(decisionFor(cloud, allowances, doc).act).toBe('block');
+    expect(ev({deploymentKind: 'cloud'}, {binding: {...bound, version: '2026.8.0'}}).state).toBe(
+      'VERIFIED',
+    );
+    // Both at once on the cloud: both reasons.
+    expect(ev({deploymentKind: 'cloud', rollback: true}, {binding: older}).reasons).toEqual([
+      'below-minimum',
+      'rollback',
+    ]);
   });
   it('red states write sticky alerts and report newRed once', () => {
     const items = {

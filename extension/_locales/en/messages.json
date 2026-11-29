@@ -45,10 +45,10 @@
     "message": "Retry"
   },
   "blocked_confirm_hint": {
-    "message": "Unlock your vault on this page only if you trust whoever runs this server: code that is not verified can read your master password and everything in your vault."
+    "message": "Unlock your vault on this page only if you trust whoever runs this server and know why it serves this build: code that is not verified, or an old release with known flaws, can expose your master password and everything in your vault."
   },
   "blocked_confirm_proceed": {
-    "message": "I understand that this code is not verified."
+    "message": "I understand that IntactWarden does not vouch for this code."
   },
   "blocked_details_heading": {
     "message": "What failed"
@@ -64,6 +64,9 @@
   },
   "blocked_no_override_note": {
     "message": "There is no way past this block other than turning IntactWarden off."
+  },
+  "blocked_cloud_note": {
+    "message": "On the Bitwarden cloud there is no way past this block. Stop here: use the Bitwarden apps for now and try again later."
   },
   "blocked_not_covered_note": {
     "message": "IntactWarden never loads this page. To use it, open it in a private window where IntactWarden does not run, or in a Firefox profile without IntactWarden. The vault you use there is not checked."
@@ -90,13 +93,13 @@
     "message": "IntactWarden: page blocked"
   },
   "blocked_proceed_explain": {
-    "message": "This loads exactly this unverified page once, in this tab only. It is recorded in the incident log."
+    "message": "Offered only on your own server, never on the Bitwarden cloud. This loads exactly this page once, in this tab only, without the check it failed. It is recorded in the incident log."
   },
   "blocked_proceed_failed": {
     "message": "Could not allow the page. Try again or go back."
   },
   "blocked_proceed_heading": {
-    "message": "Proceed once (unverified)"
+    "message": "Proceed once (at your own risk)"
   },
   "checklist_address": {
     "message": "Check that the address is the server you expect."
@@ -1231,10 +1234,16 @@
     "message": "The release was published only as a container image."
   },
   "reason_BUILD_UNVERIFIED__not_derivable": {
-    "message": "The build could not be rebuilt from its GitHub release and published configuration, or that release could not be downloaded from GitHub."
+    "message": "The build could not be rebuilt from its GitHub release and published configuration, or that release could not be downloaded from GitHub. On the Bitwarden cloud this is unusual: GitHub normally has a release before the cloud runs it."
   },
   "reason_BUILD_UNVERIFIED__selfhost_unpublished": {
     "message": "The server runs a build that matches no published release, or the release the server names could not be downloaded from GitHub."
+  },
+  "reason_BUILD_UNVERIFIED__below_minimum": {
+    "message": "The release is older than the oldest one this version of IntactWarden accepts on this site: old releases can have flaws that are publicly known. If this is your own server, upgrade it."
+  },
+  "reason_BUILD_UNVERIFIED__rollback": {
+    "message": "The Bitwarden cloud serves a build older than the newest one this browser has already seen there. The cloud does not go back to older builds, so this is unusual."
   },
   "reason_CO_RESIDENT_UNVERIFIED__released_mismatch": {
     "message": "A page with a mismatch was opened."
@@ -1372,13 +1381,13 @@
     "message": "A new build appeared; IntactWarden is fetching the matching GitHub release to check it. This page reloads by itself once the build is known."
   },
   "retry_sentence_idle": {
-    "message": "A new build appeared. IntactWarden is not fetching its GitHub release right now (GitHub's request limit, no access to GitHub, or an earlier attempt that failed). If it still cannot fetch it 10 minutes after the first attempt, the page shows Build not verified, with \"Proceed once\". Click \"Check now\" to load the page again and check the build again."
+    "message": "A new build appeared. IntactWarden is not fetching its GitHub release right now (GitHub's request limit, no access to GitHub, or an earlier attempt that failed). If it still cannot fetch it 10 minutes after the first attempt, the page shows Build not verified. Click \"Check now\" to load the page again and check the build again."
   },
   "state_BUILD_UNVERIFIED": {
     "message": "Build not verified"
   },
   "state_BUILD_UNVERIFIED_desc": {
-    "message": "This build could not be tied to a GitHub release, so its code is not verified. A modified server looks the same, so proceed only if you trust whoever runs it."
+    "message": "IntactWarden does not accept this build: no GitHub release explains it, or its release is older than IntactWarden accepts on this site. A modified server can look the same."
   },
   "state_CO_RESIDENT_UNVERIFIED": {
     "message": "Unverified page on this site"

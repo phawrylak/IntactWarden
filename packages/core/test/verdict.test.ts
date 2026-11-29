@@ -72,8 +72,16 @@ describe('verdict lattice table', () => {
     expect(stateRow('MISMATCH').action).toBe('deny');
     expect(stateRow('DISPUTED')).toMatchObject({reasons: ['pin-changed'], action: 'deny'});
     const bu = stateRow('BUILD_UNVERIFIED');
-    expect(bu.reasons).toEqual(['not-derivable', 'selfhost-unpublished', 'image-only-release']);
-    // Every reason is denied; "Proceed once" is the only way past.
+    expect(bu.reasons).toEqual([
+      'not-derivable',
+      'selfhost-unpublished',
+      'image-only-release',
+      // A release below the minimum version, and a rollback on the Bitwarden cloud: blocked, not
+      // amber.
+      'below-minimum',
+      'rollback',
+    ]);
+    // Every reason is denied; "Proceed once" (on a self-hosted server) is the only way past.
     expect(bu.action).toBe('deny');
     expect(bu.proceed_once).toBe(true);
     expect(stateRow('CO_RESIDENT_UNVERIFIED').reasons).toContain('third-party-code');
@@ -83,9 +91,11 @@ describe('verdict lattice table', () => {
       reasons: ['custom-rules', 'malformed'],
       action: 'deny-unless-tab-allowed',
     });
-    // A new build is never released while it is checked; an older build is amber, never denied.
+    // A new build is never released while it is checked; an older build on a self-hosted server is
+    // amber, never denied (on the cloud it is BUILD_UNVERIFIED rollback).
     expect(stateRow('NEW_BUILD').action).toBe('deny-with-auto-retry');
-    expect(stateRow('ROLLBACK')).toMatchObject({colour: 'amber', action: 'allow'});
+    expect(stateRow('ROLLBACK')).toMatchObject({colour: 'amber', reasons: [], action: 'allow'});
+    expect(stateRow('ROLLBACK').proceed_once).toBeUndefined();
     // An auth-flow page with content is denied like /admin, with no way past it.
     expect(stateRow('NOT_COVERED').action).toBe('deny');
     expect(stateRow('NOT_COVERED').proceed_once).toBeUndefined();
