@@ -2,7 +2,8 @@
  * Extension page `ui/blocked.html#<incident>`. The blocked
  * bytes never reached the page. Reads only persisted state (R10).
  *
- * - A denied document: what failed, the path, the whole expected and observed hashes; "Go back",
+ * - A denied document: what failed, the path, the whole expected and observed hashes (on a
+ *   Vaultwarden Mismatch, a pointer to the guide for a web vault a distribution rebuilt); "Go back",
  *   "Retry" and, on Build not verified on a self-hosted server, "Proceed once" behind a
  *   confirmation checkbox (logged by the background as an incident; scoped to the document hash
  *   and this tab); on the Bitwarden cloud Build not verified has no way past it. On Build not
@@ -29,7 +30,8 @@ import {
 } from '../../contracts.ts';
 import {t} from '../../i18n/t.ts';
 import {blockedPageView, jobLine, retryLine, shouldReload} from '../shared/blocking.ts';
-import {button, checkbox, el, mount} from '../shared/dom.ts';
+import {userDocUrl} from '../shared/docs.ts';
+import {button, checkbox, el, link, mount} from '../shared/dom.ts';
 import {uiWarn} from '../shared/log.ts';
 import {incidentFromHash, renderPageError, startPage, type PageContext} from '../shared/page.ts';
 import {colourFor} from '../shared/stateText.ts';
@@ -156,6 +158,15 @@ function render(ctx: PageContext, view: BlockedView, incidentId: string): void {
         : null,
       failed ? el('p', null, failed) : null,
       v.dispute.map(line => el('p', {class: 'mono'}, line)),
+      v.rebuiltHint
+        ? el(
+            'p',
+            null,
+            t('blocked_vaultwarden_rebuilt_hint'),
+            ' ',
+            link(userDocUrl('which-builds'), t('docs_link_which_builds')),
+          )
+        : null,
     ),
     el(
       'section',

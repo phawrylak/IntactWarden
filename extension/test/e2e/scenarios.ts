@@ -1409,6 +1409,8 @@ export const SCENARIOS: readonly Scenario[] = [
         path: '/',
         retry: false,
         canProceedOnce: false,
+        // The page adds the hint for a web vault a distribution rebuilt.
+        app: 'vaultwarden-web',
       });
       expect(await d.ran(tab, ATTR_MARKER)).toBe(false);
       const alerts = await d.ui('UI_LIST_ALERTS', {});

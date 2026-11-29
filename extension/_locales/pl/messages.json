@@ -67,6 +67,9 @@
   "blocked_cloud_note": {
     "message": "W chmurze Bitwardena tej blokady nie można ominąć. Zatrzymaj się tutaj: na razie korzystaj z aplikacji Bitwardena i spróbuj ponownie później."
   },
+  "blocked_vaultwarden_rebuilt_hint": {
+    "message": "Jeśli to Twój serwer: sejf internetowy Vaultwarden przebudowany ze źródeł przez dystrybucję (na przykład pakiet Arch Linux lub NixOS) także daje Niezgodność, bo IntactWarden nie odróżni go od zmienionego kodu. Ustaw WEB_VAULT_FOLDER na rozpakowany plik wydania dani-garcia/bw_web_builds."
+  },
   "blocked_not_covered_note": {
     "message": "IntactWarden nigdy nie wczytuje tej strony. Aby z niej skorzystać, otwórz ją w oknie prywatnym, w którym IntactWarden nie działa, albo w profilu Firefoksa bez IntactWarden. Sejf używany w ten sposób nie jest sprawdzany."
   },
@@ -201,6 +204,9 @@
   },
   "docs_link_not_proven": {
     "message": "Więcej o tym, czego to nie dowodzi"
+  },
+  "docs_link_which_builds": {
+    "message": "Które kompilacje przechodzą weryfikację"
   },
   "docs_links_note": {
     "message": "Przewodnik, polityka prywatności i pozostałe strony pomocy są w języku angielskim i otwierają się w serwisie GitHub, w nowej karcie."

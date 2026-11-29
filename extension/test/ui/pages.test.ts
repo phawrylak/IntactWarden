@@ -332,6 +332,7 @@ describe('blocked page', () => {
   const view = (partial: Partial<BlockedView>): BlockedView => ({
     incidentId: INCIDENT,
     origin: 'https://vault.example.org',
+    app: 'vaultwarden-web',
     path: '/',
     state: 'NEW_BUILD',
     reasons: ['catching-up'],
@@ -421,6 +422,37 @@ describe('blocked page', () => {
     expect(page.app.button('Proceed once')).not.toBeNull();
     expect(page.app.textContent).toContain('Offered only on your own server');
     expect(page.app.textContent).not.toContain('On the Bitwarden cloud there is no way past');
+  });
+
+  it('Mismatch on a Vaultwarden server: a hint for a web vault a distribution rebuilt, with the guide', async () => {
+    const links = (n: FakeNode): FakeNode[] => [
+      ...(n.nodeName === 'a' ? [n] : []),
+      ...n.childNodes.flatMap(links),
+    ];
+    const mismatch = {
+      v: view({
+        state: 'MISMATCH',
+        reasons: ['release-differs'],
+        expected: 'b'.repeat(64),
+        retry: false,
+      }),
+    };
+    const vw = await openPage('blocked', {current: blocked(mismatch)}, `#${INCIDENT}`);
+    expect(vw.app.textContent).toContain('IntactWarden blocked this page: Mismatch');
+    expect(vw.app.textContent).toContain('a Vaultwarden web vault that a distribution rebuilt');
+    expect(vw.app.textContent).toContain('WEB_VAULT_FOLDER');
+    const guide = links(vw.app).find(a => a.textContent === 'Which builds verify');
+    expect(guide?.attributes.get('href')).toBe(
+      'https://github.com/phawrylak/IntactWarden/blob/main/docs/guide.md#which-builds-verify',
+    );
+    expect(vw.app.textContent).toContain('There is no way past this block');
+    expect(vw.app.button('Proceed once')).toBeNull();
+
+    const bitwarden = {v: {...mismatch.v, app: 'bitwarden-web' as const}};
+    const bw = await openPage('blocked', {current: blocked(bitwarden)}, `#${INCIDENT}`);
+    expect(bw.app.textContent).toContain('IntactWarden blocked this page: Mismatch');
+    expect(bw.app.textContent).not.toContain('WEB_VAULT_FOLDER');
+    expect(links(bw.app).some(a => a.textContent === 'Which builds verify')).toBe(false);
   });
 
   it('NEW_BUILD: shows the running deep verify, then reloads the vault once it is done', async () => {

@@ -1169,6 +1169,11 @@ export type NewIncident = Omit<IncidentRecord, 'id' | 'at'>;
 export interface BlockedView {
   readonly incidentId: string;
   readonly origin: Origin;
+  /**
+   * The app of the site, null once it is no longer protected. A Vaultwarden Mismatch adds a hint
+   * for a server whose web vault a distribution rebuilt.
+   */
+  readonly app: AppId | null;
   readonly path: string;
   readonly state: VerdictState;
   readonly reasons: readonly string[];

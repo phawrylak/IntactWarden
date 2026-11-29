@@ -2180,18 +2180,17 @@ class EngineImpl implements EngineRuntime {
       const release = ref === undefined ? null : this.#d.trust.releaseState(ref);
       dispute = release?.k === 'disputed' ? (release.evidence ?? null) : null;
     }
+    const protectedOrigin = this.#d.registry.lookup(inc.origin);
     return {
       incidentId,
       origin: inc.origin,
+      app: protectedOrigin?.app ?? null,
       path: inc.path,
       state,
       reasons,
       expected: inc.expected,
       observed: inc.observed,
-      canProceedOnce: offersProceedOnce(
-        state,
-        this.#d.registry.lookup(inc.origin)?.deployment.kind ?? 'cloud',
-      ),
+      canProceedOnce: offersProceedOnce(state, protectedOrigin?.deployment.kind ?? 'cloud'),
       retry: state === 'NEW_BUILD',
       ...(reload ? {reload: true} : {}),
       ...(release !== null ? {release} : {}),

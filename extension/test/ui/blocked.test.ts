@@ -142,6 +142,7 @@ describe('blocked page on Build not verified', () => {
     const view = await w.engine.blockedView(incidentOf(await loadVault(w)));
     expect(view).toMatchObject({
       state: 'BUILD_UNVERIFIED',
+      app: 'vaultwarden-web',
       retry: false,
       release: hinted,
       // A self-hosted server: "Proceed once" stays the way past.
@@ -166,6 +167,7 @@ describe('blocked page on Build not verified', () => {
     const view = await w.engine.blockedView(incidentOf(await loadVault(w, CLOUD_ORIGIN)));
     expect(view).toMatchObject({
       state: 'BUILD_UNVERIFIED',
+      app: 'bitwarden-web',
       reasons: ['not-derivable'],
       retry: false,
       release,

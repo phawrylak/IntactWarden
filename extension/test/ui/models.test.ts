@@ -200,6 +200,7 @@ describe('blocked page', () => {
   const view: BlockedView = {
     incidentId: '0123456789abcdef',
     origin: 'https://vault.example.org',
+    app: 'bitwarden-web',
     path: '/index.html',
     state: 'MISMATCH',
     reasons: ['bytes'],
@@ -228,6 +229,17 @@ describe('blocked page', () => {
     expect(blockedPageView({...view, canProceedOnce: true, observed: null}).canProceedOnce).toBe(
       false,
     );
+  });
+
+  it('points the admin of a Vaultwarden server to the guide on Mismatch only', () => {
+    expect(blockedPageView(view).rebuiltHint).toBe(false);
+    expect(blockedPageView({...view, app: 'vaultwarden-web'}).rebuiltHint).toBe(true);
+    expect(blockedPageView({...view, app: null}).rebuiltHint).toBe(false);
+    for (const state of ['DISPUTED', 'BUILD_UNVERIFIED', 'PROTECTION_LOST'] as const) {
+      expect(blockedPageView({...view, app: 'vaultwarden-web', state}).rebuiltHint, state).toBe(
+        false,
+      );
+    }
   });
 
   it('navigates only to a well-formed origin and path', () => {

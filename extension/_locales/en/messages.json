@@ -68,6 +68,9 @@
   "blocked_cloud_note": {
     "message": "On the Bitwarden cloud there is no way past this block. Stop here: use the Bitwarden apps for now and try again later."
   },
+  "blocked_vaultwarden_rebuilt_hint": {
+    "message": "If you run this server: a Vaultwarden web vault that a distribution rebuilt from source (the Arch Linux or NixOS package, for example) gives Mismatch too, because IntactWarden cannot tell it from tampered code. Point WEB_VAULT_FOLDER at the unpacked release file of dani-garcia/bw_web_builds instead."
+  },
   "blocked_not_covered_note": {
     "message": "IntactWarden never loads this page. To use it, open it in a private window where IntactWarden does not run, or in a Firefox profile without IntactWarden. The vault you use there is not checked."
   },
@@ -202,6 +205,9 @@
   },
   "docs_link_not_proven": {
     "message": "More on what this does not prove"
+  },
+  "docs_link_which_builds": {
+    "message": "Which builds verify"
   },
   "docs_links_note": {
     "message": "The user guide, the privacy policy and the other help pages open on GitHub, in a new tab."

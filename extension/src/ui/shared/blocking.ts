@@ -22,6 +22,11 @@ export interface BlockedPageView {
   /** DISPUTED: the recorded and the new value of the pin. */
   readonly dispute: readonly string[];
   readonly canProceedOnce: boolean;
+  /**
+   * A Vaultwarden Mismatch: a web vault that a distribution rebuilt from source (Arch Linux, NixOS)
+   * looks exactly like this, so the page points the server's admin to the guide.
+   */
+  readonly rebuiltHint: boolean;
   /** Where Retry and Proceed once navigate (origin + path; query and fragment are never stored). */
   readonly target: string | null;
 }
@@ -62,6 +67,7 @@ export function blockedPageView(view: BlockedView): BlockedPageView {
         ]
       : [],
     canProceedOnce: view.canProceedOnce && view.observed !== null,
+    rebuiltHint: view.state === 'MISMATCH' && view.app === 'vaultwarden-web',
     target: retryTarget(view.origin, view.path),
   };
 }

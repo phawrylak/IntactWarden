@@ -175,8 +175,8 @@ Tabs opened before you added the server show Protection lost until a forced relo
 - **A build from source** (built, forked or patched) is never green: Build not verified, or Mismatch
   if it names a published release, because it then looks exactly like a tampered copy.
 - **Distribution packages** that ship the upstream release file (Alpine, FreeBSD) should verify;
-  those that rebuild it (Arch Linux, NixOS) do not. For green, point `WEB_VAULT_FOLDER` at the
-  unpacked upstream `bw_web_v<version>.tar.gz`.
+  those that rebuild it (Arch Linux, NixOS) give Mismatch, and the blocked page points here. For
+  green, point `WEB_VAULT_FOLDER` at the unpacked upstream `bw_web_v<version>.tar.gz`.
 
 ### Reverse proxies
 
