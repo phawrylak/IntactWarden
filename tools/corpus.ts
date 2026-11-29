@@ -97,6 +97,8 @@ export interface BitwardenLock {
     sha256: string;
     size: number;
     root: string;
+    /** GitHub's `immutable` for the release when it was pinned. */
+    immutable: boolean;
   };
   config: Record<'base' | 'cloud' | 'euprd', PinnedConfigFile>;
   selfhosted: BitwardenScriptNames;
@@ -160,6 +162,8 @@ export interface VaultwardenLock {
     commit: string;
     tag_object: string;
     root: string;
+    /** GitHub's `immutable` for the release when it was pinned. */
+    immutable: boolean;
   };
   files: {
     count: number;

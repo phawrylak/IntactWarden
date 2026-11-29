@@ -21,6 +21,10 @@ All notable changes to this project are documented here. The project follows
   verified has no **Proceed once** there. GitHub normally has a release before the cloud runs it,
   so this state is unusual on the cloud: use the Bitwarden apps and try again later. Your own server
   is unchanged.
+- **Immutable releases**: when this browser first sees a release, IntactWarden now also records
+  whether GitHub marks it immutable, so that its files and tag can no longer change. **Details**
+  shows such a release as an immutable release, and a release recorded as immutable that GitHub
+  later no longer marks immutable is Disputed.
 - **A simpler popup**: clicking the icon shows the state's shield, a sentence, the site, the
   release it runs and what to do; in most states it fits Firefox's popup without scrolling.
   **Details** shows where the code comes from, what was checked (one tile per kind of file) and

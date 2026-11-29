@@ -242,7 +242,10 @@ export type ReleaseFailure =
   | 'digest-mismatch'
   /** The builder refused the asset (see `detail`). */
   | 'build-refused'
-  /** GitHub now reports a different digest, size, tag commit or tag object than the pin. */
+  /**
+   * GitHub now reports a different digest, size, tag commit or tag object than the pin, or a
+   * release pinned as immutable as not immutable.
+   */
   | 'disputed'
   /** Transient: network error or timeout. */
   | 'network'
@@ -257,7 +260,7 @@ export type ReleaseFailure =
    */
   | 'limit-reached';
 
-export type DisputeReason = 'pin-changed' | 'tag-moved';
+export type DisputeReason = 'pin-changed' | 'tag-moved' | 'immutable-lost';
 
 /** Why a release failed in detail: a builder refusal. */
 export type ReleaseDetail = BuildRefusal;
@@ -289,7 +292,7 @@ export type ReleaseState =
 /**
  * What GitHub contradicted: the value this browser recorded in the pin and the one GitHub reports
  * now (the asset sha256 for `pin-changed`; for `tag-moved` the tag commit, or with the same
- * commit the tag object). Shown on the blocked
+ * commit the tag object; GitHub's `immutable` field for `immutable-lost`). Shown on the blocked
  * page of a denied document and on the details page of one that stays open.
  */
 export interface DisputeEvidence {
@@ -374,6 +377,11 @@ export interface ReleaseAssetPin {
   readonly asset: string;
   readonly sha256: Sha256Hex;
   readonly size: number;
+  /**
+   * GitHub marked the release immutable when this browser pinned it. Absent (pins stored before
+   * this field, or a release that was not immutable) means false.
+   */
+  readonly immutable?: boolean;
   /** First seen by this browser (TOFU). */
   readonly source: 'local';
 }
@@ -1124,6 +1132,8 @@ export interface DetailsView {
     readonly coreSha256: Sha256Hex | null;
     /** The bound release's dispute, when GitHub contradicts its pin. */
     readonly dispute: Extract<ReleaseState, {k: 'disputed'}> | null;
+    /** GitHub marked the bound release immutable when this browser pinned it. */
+    readonly immutable: boolean;
   }[];
 }
 

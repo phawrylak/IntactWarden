@@ -23,6 +23,8 @@ export interface EmuRelease {
   readonly tag: string;
   readonly assets: readonly EmuAsset[];
   readonly draft?: boolean;
+  /** GitHub's `immutable` (default false, as for a release published without the setting). */
+  readonly immutable?: boolean;
   /** The repository name in download URLs (default `repo`): a renamed repository. */
   readonly downloadRepo?: string;
 }
@@ -68,7 +70,7 @@ export function createGitHubEmulator(fake: FakeFetch): GitHubEmulator {
     tag_name: r.tag,
     draft: r.draft === true,
     prerelease: false,
-    immutable: true,
+    immutable: r.immutable === true,
     body: 'release notes',
     assets: r.assets.map(a => ({
       id: emuAssetId(r.repoId, r.tag, a.name),

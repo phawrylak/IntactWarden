@@ -39,7 +39,7 @@ your network address and which release you need; its privacy statement applies. 
 | Settings, and the servers you added (address, vault path, app, date added) | Until you change or remove them |
 | Alerts per site (state, time) | Until you acknowledge one; it is then kept, closed, until a new alert for that site replaces it |
 | The incident log (what happened, site and path, time, hashes of the file involved) | 90 days (older entries are hidden, and deleted when the next entry is written), at most the newest 200 entries plus any an open alert points to |
-| The newest build seen per site; the file digests GitHub listed the first time this browser saw a release; failed and disputed releases | Until you remove IntactWarden |
+| The newest build seen per site; the file digests GitHub listed, and whether it marked the release immutable, the first time this browser saw a release; failed and disputed releases | Until you remove IntactWarden |
 | Manifests (expected hashes) built in your browser | Until you remove IntactWarden, or an update changes the code that builds them |
 | The last 50 deep verifications, and when GitHub's request limit ends | Replaced by newer entries |
 | The state of open tabs and pages | In memory; cleared when Firefox closes |

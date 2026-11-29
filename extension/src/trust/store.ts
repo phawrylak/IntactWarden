@@ -104,7 +104,7 @@ const FAILURES: readonly ReleaseFailure[] = [
   'rate-limited',
   'permission-missing',
 ];
-const DISPUTES: readonly DisputeReason[] = ['pin-changed', 'tag-moved'];
+const DISPUTES: readonly DisputeReason[] = ['pin-changed', 'tag-moved', 'immutable-lost'];
 const PHASES: readonly JobPhase[] = [
   'queued',
   'resolving',

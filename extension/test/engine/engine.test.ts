@@ -124,6 +124,32 @@ describe('engine', () => {
     expect((await w.engine.details(1))?.docs[0]?.dispute).toEqual(disputed);
   });
 
+  it('Details marks the bound release when this browser pinned it as immutable', async () => {
+    const c = core();
+    const w = await createWorld({cores: [c]});
+    await open(w, 1);
+    expect((await w.engine.details(1))?.docs[0]?.immutable).toBe(false);
+    const pin = {
+      kind: 'release-asset' as const,
+      repo: 'Dani-Garcia/bw_web_builds',
+      tag: 'v2026.10.1',
+      tag_commit: 'a'.repeat(40),
+      asset: 'bw_web_v2026.10.1.tar.gz',
+      sha256: 'b'.repeat(64),
+      size: 1,
+      immutable: true,
+      source: 'local' as const,
+    };
+    w.trust.pinList = [pin];
+    expect((await w.engine.details(1))?.docs[0]?.immutable).toBe(true);
+    // Another release's pin, or one recorded as not immutable, says nothing about this one.
+    w.trust.pinList = [
+      {...pin, tag: 'v2026.9.0'},
+      {...pin, immutable: false},
+    ];
+    expect((await w.engine.details(1))?.docs[0]?.immutable).toBe(false);
+  });
+
   it('ROLLBACK: a self-hosted origin that served a newer release before now serves an older one (amber, released)', async () => {
     // The producer path (alerts.lastSeen → isRollback → evaluate) end to end.
     const NEW = bytes('<!doctype html><html>2026.10.1</html>');

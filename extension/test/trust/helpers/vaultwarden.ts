@@ -50,7 +50,13 @@ export function idsFor(version: string): {commit: string; tagObject: string} {
 export function publishVw(
   emu: GitHubEmulator,
   version: string,
-  options: {commit?: string; tagObject?: string; tarball?: boolean; digest?: string | null} = {},
+  options: {
+    commit?: string;
+    tagObject?: string;
+    tarball?: boolean;
+    digest?: string | null;
+    immutable?: boolean;
+  } = {},
 ): VwAssets {
   const a = vwAssets(version);
   const ids = idsFor(version);
@@ -58,6 +64,7 @@ export function publishVw(
     repoId: VW_REPO_ID,
     repo: VW_REPO,
     tag: a.tag,
+    ...(options.immutable === undefined ? {} : {immutable: options.immutable}),
     assets:
       options.tarball === false
         ? []

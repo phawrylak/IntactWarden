@@ -67,8 +67,8 @@ the maintainer creates, moves or deletes them).
 
 1. **New upstream release:** deep verify builds its manifest; no IntactWarden release is needed.
 2. **Cloud derivation broken** (amber, blocked): fix `packages/core/src/derive/`, extend the test.
-3. **DISPUTED release reported:** compare the reported digests and tag with GitHub and say publicly
-   what happened.
+3. **DISPUTED release reported:** compare the reported digests, tag and immutable mark with GitHub
+   and say publicly what happened.
 4. **Compromised key or account:** revoke keys and tokens, have AMO disable the affected versions,
    release a fix from a newly signed tag and publish an advisory.
 5. **Store rejection or delay:** answer with the source tarball and build instructions; fix forward.

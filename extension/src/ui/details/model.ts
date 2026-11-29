@@ -41,6 +41,7 @@ export interface DocView {
   readonly heading: string;
   readonly state: string;
   readonly docClass: string;
+  /** The bound build and its GitHub release, marked when GitHub made that release immutable. */
   readonly build: string | null;
   /** Where the bound core came from (bundled, or built in this browser). */
   readonly source: string | null;
@@ -148,7 +149,10 @@ export function detailsModel(view: DetailsView): {
             ? t('outcome_pending')
             : stateTitle(s.state),
         docClass: t(DOC_CLASS_LABEL[s.docClass]),
-        build: b ? t('details_build', [b.buildId, releaseName(b.repo, b.tag) ?? b.tag]) : null,
+        build: b
+          ? t('details_build', [b.buildId, releaseName(b.repo, b.tag) ?? b.tag]) +
+            (d.immutable ? ` (${t('details_release_immutable')})` : '')
+          : null,
         source:
           b === null
             ? null

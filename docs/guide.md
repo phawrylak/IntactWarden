@@ -50,8 +50,9 @@ popup: the state, the site, the release it runs and what to do, such as **Recove
 **Details** button shows where the code comes from (release, commit, release file hash), what was
 checked and what is not; the bell opens **Alerts and incidents** and the gear opens Settings. From
 the popup's details, **All files and headers** opens the Details page, which lists every file with
-its expected and observed hash; **Copy redacted report** copies that list without the part of each
-address after `?` or `#`.
+its expected and observed hash, and marks the GitHub release as an immutable release when GitHub
+says its files and tag can no longer change; **Copy redacted report** copies that list without the
+part of each address after `?` or `#`.
 
 ### Amber: not proven
 
@@ -70,7 +71,7 @@ address after `?` or `#`.
 | State | Meaning | What to do |
 |---|---|---|
 | Mismatch | Code on this page differs from its GitHub release, or the server did something the release never does (extra code, a redirect). The popup names the cause | **Do not type secrets.** Follow the [recovery checklist](#alerts-and-recovery) |
-| Disputed | GitHub now shows another checksum or tag for this release than the one this browser recorded | **Do not type secrets.** Please [report it](#troubleshooting-and-reporting) |
+| Disputed | GitHub now shows another checksum or tag for this release than the one this browser recorded, or no longer marks it immutable | **Do not type secrets.** Please [report it](#troubleshooting-and-reporting) |
 | Protection lost | IntactWarden could not check this page: a file could not be checked in time, site access was removed, or IntactWarden restarted | Reload with Ctrl+Shift+R and grant access if asked |
 
 ## When a page is blocked

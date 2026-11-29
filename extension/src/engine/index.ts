@@ -39,6 +39,7 @@ import {
   type IncidentRecord,
   type ItemRecord,
   type LoadedCore,
+  type LocalPin,
   type Observation,
   type Origin,
   type OriginAlert,
@@ -2106,6 +2107,7 @@ class EngineImpl implements EngineRuntime {
     const top = live.find(s => s.topLevel) ?? live[0];
     if (top === undefined) return null;
     const docs = [];
+    const pins = (await this.#d.trust.pins().catch(() => null))?.pins ?? [];
     for (const s of live) {
       const core = await this.#coreFor(s);
       const b = s.binding;
@@ -2116,6 +2118,7 @@ class EngineImpl implements EngineRuntime {
         serverStyles: s.serverStyles,
         coreSha256: b?.coreSha256 ?? null,
         dispute: release?.k === 'disputed' ? release : null,
+        immutable: pinnedImmutable(pins, core),
       });
     }
     return {tab, origin: top.origin, docs};
@@ -2432,6 +2435,20 @@ class Deferred {
 
 function isRed(state: SessionRec['state']): boolean {
   return stateRow(state).colour === 'red';
+}
+
+/** GitHub marked the release of `core` immutable when this browser pinned its asset. */
+function pinnedImmutable(pins: readonly LocalPin[], core: LoadedCore | null): boolean {
+  if (core === null) return false;
+  const {source, artifact} = core.core;
+  return pins.some(
+    p =>
+      p.kind === 'release-asset' &&
+      p.immutable === true &&
+      `https://github.com/${p.repo}`.toLowerCase() === source.repo.toLowerCase() &&
+      p.tag === source.tag &&
+      p.asset === artifact.name,
+  );
 }
 
 /** The release of a deep verify the engine started (#inflight, #retrying). */

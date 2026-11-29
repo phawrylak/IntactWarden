@@ -48,6 +48,7 @@ describe('details', () => {
         summary: topDoc(),
         coreSha256: SHA_A,
         dispute: null,
+        immutable: false,
         serverStyles: {
           '/css/vaultwarden.css': {sha256: SHA_B, accepted: true, hidden: ['.org-tab', '#billing']},
         },
@@ -109,11 +110,23 @@ describe('details', () => {
     );
   });
 
+  it('marks the release when GitHub made it immutable', () => {
+    const doc = {...view.docs[0]!, immutable: true};
+    expect(detailsModel({...view, docs: [doc]}).docs[0]!.build).toBe(
+      'Build bitwarden-web@2026.10.1+cloud-us from bitwarden/clients web-v2026.10.1 (immutable release)',
+    );
+    useLang('pl');
+    expect(detailsModel({...view, docs: [doc]}).docs[0]!.build).toBe(
+      'Kompilacja bitwarden-web@2026.10.1+cloud-us z wydania bitwarden/clients web-v2026.10.1 (niezmienne wydanie)',
+    );
+  });
+
   it('says "Checking…" while the toolbar shows the spinner, never "Not protected" or "Verified"', () => {
     const doc = (summary: ReturnType<typeof topDoc>) => ({
       summary,
       coreSha256: null,
       dispute: null,
+      immutable: false,
       serverStyles: {},
       items: [],
     });

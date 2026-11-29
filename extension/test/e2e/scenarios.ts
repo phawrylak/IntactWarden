@@ -1521,6 +1521,10 @@ export const SCENARIOS: readonly Scenario[] = [
         const trust = await d.ui('UI_GET_TRUST', {});
         const core = trust.cores.find(c => c.buildId === VW_BUILD);
         expect(core?.sha256).toBe(GOLDEN_CORES[VW_BUILD]);
+        // GitHub marks the bw_web_builds release immutable: the pin records it, Details shows it.
+        const pin = trust.pins.pins.find(p => p.kind === 'release-asset' && p.tag === 'v2026.10.1');
+        expect(pin).toMatchObject({immutable: true});
+        expect((await d.ui('UI_GET_DETAILS', {tab}))?.docs[0]?.immutable).toBe(true);
         const mine = fx.github.requests.slice(seen);
         const downloads = mine.filter(
           r => r.host === 'release-assets.githubusercontent.com' && r.status === 200,
@@ -1547,7 +1551,7 @@ export const SCENARIOS: readonly Scenario[] = [
         return [
           `denied: ${retry.slice(0, retry.indexOf('#'))}#<incident> (${first!.state}, retry)`,
           `job ${done!.job!.phase}; reloaded: ${summary(t)}`,
-          `stored core ${VW_BUILD} sha256 ${core!.sha256} (= golden)`,
+          `stored core ${VW_BUILD} sha256 ${core!.sha256} (= golden); pinned as immutable`,
           `GitHub mirror requests: ${mine.map(r => `${r.method} ${r.host}${r.path} ${r.status}`).join(' | ')}`,
           expectPrivateGitHub(mine, [fx.vaultwarden.origin]),
           await expectPrivateStorage(d),
@@ -3634,8 +3638,16 @@ export const SCENARIOS: readonly Scenario[] = [
         180_000,
       );
       expect(c.top!.binding).toMatchObject({source: 'deep-verify', assurance: 'release-derived'});
-      const cloudCore = (await d.ui('UI_GET_TRUST', {})).cores.find(x => x.buildId === BW_CLOUD_US);
+      const cloudTrust = await d.ui('UI_GET_TRUST', {});
+      const cloudCore = cloudTrust.cores.find(x => x.buildId === BW_CLOUD_US);
       expect(cloudCore?.sha256).toBe(GOLDEN_CORES[BW_CLOUD_US]);
+      // bitwarden/clients releases are not immutable on GitHub: the pin has no such mark.
+      const cloudPin = cloudTrust.pins.pins.find(
+        p => p.kind === 'release-asset' && p.tag === 'web-v2026.10.1',
+      );
+      expect(cloudPin).toBeDefined();
+      expect(cloudPin).not.toHaveProperty('immutable');
+      expect((await d.ui('UI_GET_DETAILS', {tab: cloudTab}))?.docs[0]?.immutable).toBe(false);
       const raw = fx.github.requests
         .slice(rawSeen)
         .filter(r => r.host === 'raw.githubusercontent.com');

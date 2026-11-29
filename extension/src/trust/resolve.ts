@@ -1,7 +1,7 @@
 /**
  * Release resolution for deep verify:
- * GitHub release by repository id → the profile's asset, its listed size and sha256 digest → tag
- * → commit (and tag object) → comparison with the pins. The result is the `ReleaseJobSpec` a job
+ * GitHub release by repository id (and whether GitHub marks it immutable) → the profile's asset,
+ * its listed size and sha256 digest → tag → commit (and tag object) → comparison with the pins. The result is the `ReleaseJobSpec` a job
  * host executes, or a `ReleaseFailure`.
  *
  * Nothing here downloads an asset or trusts a vendor origin: every value comes from the bundled
@@ -95,6 +95,7 @@ export async function resolveRelease(plan: AssetPlan, deps: ResolveDeps): Promis
     asset: asset.name,
     sha256: asset.sha256,
     size: asset.size,
+    immutable: rel.immutable,
   };
   const check = deps.pins.checkAsset(observed);
   if (check.k === 'dispute') {

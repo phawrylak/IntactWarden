@@ -22,6 +22,8 @@ import {
   type HintResult,
   type InstanceRecord,
   type LoadedCore,
+  type LocalPin,
+  type LocalPins,
   type ProfileRegistry,
   type ProtectedOrigin,
   type ProtectedOrigins,
@@ -362,8 +364,10 @@ export class FakeTrust implements TrustStore {
   async listJobs(): Promise<readonly DeepVerifyJobView[]> {
     return [...this.jobs];
   }
-  async pins() {
-    return {schema: 'intactwarden.localpins/1' as const, pins: []};
+  /** Local pins as the store lists them; tests set them. */
+  pinList: LocalPin[] = [];
+  async pins(): Promise<LocalPins> {
+    return {schema: 'intactwarden.localpins/1', pins: [...this.pinList]};
   }
 }
 

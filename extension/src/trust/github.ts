@@ -37,6 +37,11 @@ export interface GitHubAsset {
 export interface GitHubRelease {
   readonly tag: string;
   readonly draft: boolean;
+  /**
+   * GitHub's `immutable`: the release's assets and tag can no longer change (false when GitHub
+   * reports anything but true).
+   */
+  readonly immutable: boolean;
   readonly assets: readonly GitHubAsset[];
 }
 
@@ -130,14 +135,14 @@ function reduceAsset(raw: unknown): GitHubAsset | null {
 /** Reduces a release JSON object; null when it is not a release. */
 export function reduceRelease(raw: unknown): GitHubRelease | null {
   if (!isRecord(raw)) return null;
-  const {tag_name: tag, draft, assets} = raw;
+  const {tag_name: tag, draft, immutable, assets} = raw;
   if (typeof tag !== 'string' || !Array.isArray(assets) || assets.length > MAX_ASSETS) return null;
   const reduced: GitHubAsset[] = [];
   for (const a of assets) {
     const r = reduceAsset(a);
     if (r !== null) reduced.push(r);
   }
-  return {tag, draft: draft === true, assets: reduced};
+  return {tag, draft: draft === true, immutable: immutable === true, assets: reduced};
 }
 
 interface GitObjectRef {

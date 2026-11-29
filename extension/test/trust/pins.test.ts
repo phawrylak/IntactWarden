@@ -20,6 +20,7 @@ const observed: ObservedAsset = {
   asset: 'bw_web_v2026.11.0.tar.gz',
   sha256: H('a'),
   size: 1000,
+  immutable: true,
 };
 
 async function store(initial: Record<string, unknown> = {}) {
@@ -43,6 +44,7 @@ describe('pins (TOFU)', () => {
       asset: observed.asset,
       sha256: H('a'),
       size: 1000,
+      immutable: true,
       source: 'local',
     });
     expect(pins.checkAsset(observed)).toEqual({k: 'match', pin});
@@ -62,6 +64,9 @@ describe('pins (TOFU)', () => {
       [{commit: 'a'.repeat(40)}, 'tag-moved'],
       [{tagObject: 'b'.repeat(40)}, 'tag-moved'],
       [{tagObject: undefined}, 'tag-moved'],
+      [{immutable: false}, 'immutable-lost'],
+      // A different digest is the stronger evidence when both changed.
+      [{sha256: H('b'), immutable: false}, 'pin-changed'],
     ];
     for (const [change, reason] of cases) {
       const o = {...observed, ...change};
@@ -97,6 +102,19 @@ describe('pins (TOFU)', () => {
       recorded: TAG_OBJECT,
       observed: COMMIT,
     });
+    // GitHub's own field, as the release JSON names it.
+    expect(disputeEvidence('immutable-lost', pin, observed)).toEqual({
+      recorded: 'immutable: true',
+      observed: 'immutable: false',
+    });
+  });
+
+  it('pins a release that is not immutable without the field; becoming immutable later matches', async () => {
+    const {pins} = await store();
+    const pin = await pins.recordAsset({...observed, immutable: false});
+    expect(pin).not.toHaveProperty('immutable');
+    expect(pins.checkAsset({...observed, immutable: false})).toEqual({k: 'match', pin});
+    expect(pins.checkAsset(observed)).toEqual({k: 'match', pin});
   });
 
   it('matches the repository name case-insensitively', async () => {
@@ -177,6 +195,10 @@ describe('pins (TOFU)', () => {
       },
     });
     expect(pins.all().pins).toEqual([good]);
+    // A pin stored before the immutable field, or with it, loads; any other value is dropped.
+    expect(validatePin({...good, immutable: true})).toEqual({...good, immutable: true});
+    expect(validatePin({...good, immutable: false})).toEqual({...good, immutable: false});
+    expect(validatePin({...good, immutable: 'true'})).toBeNull();
     expect(validatePin({...good, tag_object: 'short'})).toBeNull();
     expect(validatePin({...good, repo: '../x'})).toBeNull();
     // A pin with a field outside the closed key set is dropped too.

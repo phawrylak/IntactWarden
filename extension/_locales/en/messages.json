@@ -256,7 +256,7 @@
   },
   "details_dispute_recorded": {
     "message": "Recorded in this browser: $VALUE$",
-    "description": "Placeholder: $VALUE$ (a sha256 digest or a commit).",
+    "description": "Placeholder: $VALUE$ (a sha256 digest, a commit, or GitHub's immutable field).",
     "placeholders": {
       "value": {
         "content": "$1"
@@ -265,7 +265,7 @@
   },
   "details_dispute_observed": {
     "message": "GitHub reports now: $VALUE$",
-    "description": "Placeholder: $VALUE$ (a sha256 digest or a commit).",
+    "description": "Placeholder: $VALUE$ (a sha256 digest, a commit, or GitHub's immutable field).",
     "placeholders": {
       "value": {
         "content": "$1"
@@ -301,6 +301,9 @@
   },
   "details_page_title": {
     "message": "IntactWarden: details"
+  },
+  "details_release_immutable": {
+    "message": "immutable release"
   },
   "details_style_accepted_few": {
     "message": "Accepted. It hides $COUNT$ element types (listed below).",
@@ -1255,7 +1258,7 @@
     "message": "A page that could not be checked is open."
   },
   "reason_DISPUTED__pin_changed": {
-    "message": "GitHub now reports a different file digest or tag than the one recorded earlier."
+    "message": "GitHub now reports a different file digest or tag than the one recorded earlier, or no longer marks the release as immutable."
   },
   "reason_MISMATCH__bytes": {
     "message": "A file's bytes differ from the GitHub release."
@@ -1399,7 +1402,7 @@
     "message": "Disputed"
   },
   "state_DISPUTED_desc": {
-    "message": "A file digest or tag recorded earlier for this release has changed. Do not type secrets. The release stays disputed in this browser; please report it."
+    "message": "A file digest or tag recorded earlier for this release has changed, or the release is no longer immutable. Do not type secrets. The release stays disputed in this browser; please report it."
   },
   "state_MISMATCH": {
     "message": "Mismatch"
