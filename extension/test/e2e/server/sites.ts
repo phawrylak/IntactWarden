@@ -26,7 +26,10 @@
  *   `holdWasm` holds each `.wasm` response halfway for 4 s (`'gzip'`: gzip-coded); `link` adds a `Link` header (a script on
  *   another origin and a listed file, both `rel=preload`) to every response; `framed` answers a
  *   frame's load of the vault document with an attacker document; `serviceWorker` serves a page
- *   that registers a service worker, which then answers the vault document or its main script.
+ *   that registers a service worker, which then answers the vault document or its main script;
+ *   `cachedCode` serves the vault's head script and stylesheet with other bytes and a long cache
+ *   lifetime, loaded by an attacker page at ATTACKER_PAGE, and `/?early-hints=<rel>` sends a 103
+ *   naming that script before the vault document.
  * - the framing site (`framingSite`): another site whose page frames the URL it is given.
  */
 
@@ -43,6 +46,7 @@ import {
   injectInlineScript,
   SM_TAMPER_MARKER,
   tamperScript,
+  tamperStyle,
   vaultwardenRelease,
   type SiteFiles,
 } from './releases.ts';
@@ -88,6 +92,20 @@ export function mainScriptOf(indexHtml: Uint8Array): string {
   if (at < 0) throw new Error('index.html names no app/main.<hash>.js');
   const end = html.indexOf('"', at + 5);
   return `/${html.slice(at + 5, end)}`;
+}
+
+/**
+ * The script and the stylesheet a Vaultwarden index.html loads in its head (`theme_head.<20 hex>.js`
+ * and `styles.<20 hex>.css`), as paths.
+ */
+export function vaultHeadFiles(files: SiteFiles): {script: string; style: string} {
+  const html = new TextDecoder().decode(files.get('/index.html'));
+  const script = /src="(theme_head\.[0-9a-f]{20}\.js)"/.exec(html)?.[1];
+  const style = /href="(styles\.[0-9a-f]{20}\.css)"/.exec(html)?.[1];
+  if (script === undefined || style === undefined) {
+    throw new Error('index.html names no theme_head script or no styles stylesheet');
+  }
+  return {script: `/${script}`, style: `/${style}`};
 }
 
 const BITWARDEN_SELFHOST_HEADERS = (origin: string): Record<string, string> => ({
@@ -552,6 +570,16 @@ export async function startVaultwarden(
      * of its modes fetches.
      */
     serviceWorker?: boolean;
+    /**
+     * A compromised server that serves the vault's head script and stylesheet (vaultHeadFiles)
+     * with other bytes: the script also sets TAMPER_MARKER, the stylesheet STYLE_TAMPER_PROPERTY.
+     * Both carry `Cache-Control: public, max-age=31536000, immutable` (`'immutable'`) or
+     * `no-store`. ATTACKER_PAGE is a page that loads both (with `versionHint` naming an image-only
+     * release it is BUILD_UNVERIFIED, which "Proceed once" lets through), and `/?early-hints=preload`
+     * or `/?early-hints=modulepreload` first sends a 103 Early Hints response whose Link names the
+     * script with that relation, then the vault document a second later.
+     */
+    cachedCode?: 'immutable' | 'no-store';
   } = {},
 ): Promise<Site> {
   const basePath = options.basePath ?? '/';
@@ -567,6 +595,18 @@ export async function startVaultwarden(
   }
   if (options.versionHint !== undefined) {
     files.set('/vw-version.json', new TextEncoder().encode(`{"version":"${options.versionHint}"}`));
+  }
+  const cached =
+    options.cachedCode === undefined
+      ? null
+      : {
+          ...vaultHeadFiles(files),
+          cacheControl:
+            options.cachedCode === 'immutable' ? 'public, max-age=31536000, immutable' : 'no-store',
+        };
+  if (cached !== null) {
+    files.set(cached.script, tamperScript(files.get(cached.script)!));
+    files.set(cached.style, tamperStyle(files.get(cached.style)!));
   }
   const css =
     stockVaultwardenCss() + (options.css === 'custom' ? '.vault-filters{display:none}' : '');
@@ -658,6 +698,22 @@ export async function startVaultwarden(
           );
         }
         const index = files.get('/index.html')!;
+        const hint = new URLSearchParams((req.url ?? '').split('?')[1] ?? '').get('early-hints');
+        if (cached !== null && (hint === 'preload' || hint === 'modulepreload')) {
+          res.writeEarlyHints({
+            link: `<${basePath}${cached.script.slice(1)}>; rel=${hint}${hint === 'preload' ? '; as=script' : ''}`,
+          });
+          setTimeout(() => {
+            if (res.destroyed) return;
+            send(
+              res,
+              200,
+              {...h, 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store'},
+              index,
+            );
+          }, 1000);
+          return;
+        }
         if (options.holdDocument !== undefined) {
           held++;
           res.on('close', () => {
@@ -702,6 +758,16 @@ export async function startVaultwarden(
           {...h, 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store'},
           ADMIN_PAGE,
         );
+    }
+    if (cached !== null && rel === ATTACKER_PAGE) {
+      return send(
+        res,
+        200,
+        {...h, 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store'},
+        `<!doctype html><html><head><meta charset="utf-8"><link href="${basePath}${cached.style.slice(1)}" rel="stylesheet">` +
+          `<script defer="defer" src="${basePath}${cached.script.slice(1)}"></script></head>` +
+          '<body><p>Signing in</p></body></html>',
+      );
     }
     if (options.tamper === 'forged-pagehide' && rel === ATTACKER_PAGE) {
       return send(
@@ -801,7 +867,10 @@ export async function startVaultwarden(
       {
         ...h,
         'content-type': contentTypeOf(rel),
-        'cache-control': 'public, immutable, max-age=604800',
+        'cache-control':
+          cached !== null && (rel === cached.script || rel === cached.style)
+            ? cached.cacheControl
+            : 'public, immutable, max-age=604800',
       },
       bytes,
     );

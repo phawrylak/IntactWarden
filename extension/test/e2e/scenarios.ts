@@ -36,6 +36,7 @@ import {
   chunkPath,
   INLINE_MARKER,
   SM_TAMPER_MARKER,
+  STYLE_TAMPER_PROPERTY,
   TAMPER_MARKER,
 } from './server/releases.ts';
 import {
@@ -52,6 +53,7 @@ import {
   WORKER_INSTALL_PAGE,
   WORKER_READY_MARKER,
   WORKER_SCRIPT_MARKER,
+  vaultHeadFiles,
   type CloudSite,
   type FramedAttack,
   type Site,
@@ -68,12 +70,16 @@ export type PackageKind = 'full' | 'bitwarden-only' | 'release';
 export interface E2EDriver {
   /**
    * A fresh profile with the test package installed and the background ready. `prefs`: extra
-   * Firefox preferences of the profile.
+   * Firefox preferences of the profile. `visit`: URLs loaded one after the other in the browser's
+   * first tab before the add-on is installed (`visitedTab`).
    */
   install(
     pkg: PackageKind,
     prefs?: Readonly<Record<string, string | number | boolean>>,
+    visit?: readonly string[],
   ): Promise<void>;
+  /** The tab that loaded the `visit` URLs of `install` before the add-on was there. */
+  visitedTab(): Promise<number>;
   /** A page → background message, as an extension page sends it; throws on an error reply. */
   ui<T extends MessageType>(type: T, payload: MessageRequest<T>): Promise<MessageResponse<T>>;
   /** Opens `url` in a new tab and waits for the load to finish; returns the tab id. */
@@ -133,6 +139,8 @@ export interface E2EDriver {
   pageFetch(tab: number, path: string): Promise<PageFetchResult>;
   /** A click (user input) on the element `selector` names in the tab's page. */
   pageClick(tab: number, selector: string): Promise<void>;
+  /** The computed value of a CSS property (custom ones included) on the root of the tab's page. */
+  pageStyle(tab: number, property: string): Promise<string>;
   /** Sets `self[marker] = true` in the tab's page (read back with `ran`). */
   mark(tab: number, marker: string): Promise<void>;
   /**
@@ -319,6 +327,15 @@ export interface Fixtures {
    * answers the vault document or its main script itself (a `WorkerMode`).
    */
   readonly vaultwardenServiceWorker: Site;
+  /**
+   * Serves the head script and stylesheet of the vault (vaultHeadFiles) with other bytes and
+   * `Cache-Control: public, max-age=31536000, immutable`; an attacker page at ATTACKER_PAGE
+   * (BUILD_UNVERIFIED, let through with "Proceed once") loads both, and `/?early-hints=<rel>`
+   * sends a 103 naming the script first.
+   */
+  readonly vaultwardenCachedCode: Site;
+  /** The same with `Cache-Control: no-store`. */
+  readonly vaultwardenCachedNoStore: Site;
   /** Stands in for https://vault.bitwarden.com (cloud-us); can be redeployed. */
   readonly bitwardenCloud: CloudSite;
   readonly github: GitHubMirror;
@@ -332,6 +349,8 @@ export interface Scenario {
   readonly pkg: PackageKind;
   /** Extra Firefox preferences for this scenario's profile. */
   readonly prefs?: Readonly<Record<string, string | number | boolean>>;
+  /** URLs the browser loads before the add-on is installed (E2EDriver.install, `visit`). */
+  visitBeforeInstall?(fx: Fixtures): readonly string[];
   /** Runs the scenario; returns evidence lines for the report. */
   run(driver: E2EDriver, fx: Fixtures): Promise<string[]>;
 }
@@ -796,6 +815,132 @@ const FLOOR_SCRIPT_ATTR = "script-src-attr 'none'";
 /** The framing site's page that frames the vault document of `site` with this attack. */
 const framingUrl = (site: Site, attack: FramedAttack): string =>
   `https://${FRAMING_HOST}/?frame=${encodeURIComponent(`${site.origin}/?${attack}`)}`;
+
+// ---------------------------------------------------------------------------
+// Firefox's in-memory caches (bug 1946348): a script (with the navigation script cache,
+// `dom.script_loader.experimental.navigation_cache`, on by default in Nightly) or a stylesheet (the
+// shared stylesheet cache, in every Firefox) can come from memory without any webRequest event, so
+// no StreamFilter sees it. IntactWarden drops those caches at every start and before each top-level
+// document of a protected origin (webRequest.handlerBehaviorChanged). What it let through itself
+// never gets there in the first place: it serves protected code `no-store`. What Firefox cached
+// before IntactWarden was there does. The `cachedCode` sites serve the vault's head script and
+// stylesheet with other bytes, cached for a year (or not at all).
+
+/** Firefox's navigation script cache, which keeps scripts in memory from one document to the next. */
+const NAVIGATION_CACHE = {'dom.script_loader.experimental.navigation_cache': true} as const;
+
+/** The head script and stylesheet of the document the tab shows, once both are items of it. */
+async function shownHeadItems(
+  d: E2EDriver,
+  site: Site,
+  tab: number,
+): Promise<{top: NonNullable<TabStateRecord['top']>; script: ItemRecord; style: ItemRecord}> {
+  const {script, style} = vaultHeadFiles(site.files);
+  const found = await poll(
+    `the head script and stylesheet of the vault in tab ${tab}`,
+    async () => {
+      const top = (await tabState(d, tab))?.top ?? null;
+      const view = await d.ui('UI_GET_DETAILS', {tab});
+      const items = view?.docs.find(x => x.summary.doc === top?.doc)?.items ?? [];
+      return {
+        top,
+        script: items.find(i => i.path === script) ?? null,
+        style: items.find(i => i.path === style) ?? null,
+      };
+    },
+    x => x.top?.path === '/' && x.script !== null && x.style !== null,
+  );
+  return {top: found.top!, script: found.script!, style: found.style!};
+}
+
+/**
+ * The tab's vault document verified, but neither the tampered head script nor the tampered
+ * stylesheet took effect in it: both responses reached their StreamFilter, which denied the other
+ * bytes (MISMATCH bytes). `seen`: the site's log length before the document. Answers evidence lines.
+ */
+async function headFilesDenied(
+  d: E2EDriver,
+  site: Site,
+  tab: number,
+  seen: number,
+): Promise<string[]> {
+  const {script, style} = vaultHeadFiles(site.files);
+  expect(await d.tabUrl(tab), 'the tab shows the vault').toContain(`${site.origin}/`);
+  expect(await d.ran(tab, TAMPER_MARKER), 'the tampered script ran in the vault').toBe(false);
+  expect(
+    await d.pageStyle(tab, STYLE_TAMPER_PROPERTY),
+    'the tampered stylesheet applies in the vault',
+  ).toBe('');
+  const shown = await shownHeadItems(d, site, tab);
+  for (const item of [shown.script, shown.style]) {
+    expect(item.outcome, item.path).toEqual({r: 'mismatch', reason: 'bytes'});
+  }
+  const t = await waitForState(d, tab, 'MISMATCH', s => settled(s) && s.top?.doc === shown.top.doc);
+  expect(t.reasons).toContain('bytes');
+  expect(t.top).toMatchObject({path: '/', binding: {buildId: VW_BUILD}});
+  expect(t.top!.counts.document).toEqual({ok: 1, total: 1});
+  const served = site.log.slice(seen).filter(r => r.path === script || r.path === style).length;
+  return [
+    `the vault: ${summary(t)}`,
+    `${itemLine(shown.script)}, ${itemLine(shown.style)}: the script never ran, the stylesheet ` +
+      `never applied (${served === 0 ? 'both from the HTTP cache' : `the server answered ${served} requests for them`})`,
+  ];
+}
+
+/**
+ * "Proceed once" on the attacker page of a `cachedCode` site (BUILD_UNVERIFIED), which loads the
+ * vault's head script and stylesheet with other bytes: they take effect there, as the user chose,
+ * and Firefox keeps them. Then the vault, in the same tab or in another one: the tampered files
+ * never take effect in it (headFilesDenied).
+ */
+async function proceedOnceThenVault(
+  d: E2EDriver,
+  site: Site,
+  vaultIn: 'same tab' | 'another tab',
+): Promise<string[]> {
+  await addInstance(d, site);
+  const url = `${site.origin}${ATTACKER_PAGE}`;
+  const tab = await d.open(url);
+  const denied = await proceedPastUnverified(d, tab, url);
+  await poll(
+    'the tampered script on the page let through',
+    () => d.ran(tab, TAMPER_MARKER),
+    x => x,
+    15_000,
+  );
+  expect(await d.pageStyle(tab, STYLE_TAMPER_PROPERTY)).toBe('tampered');
+  const seen = site.log.length;
+  let vault = tab;
+  if (vaultIn === 'same tab') await d.navigate(tab, `${site.origin}/`);
+  else vault = await d.open(`${site.origin}/`);
+  return [
+    `${ATTACKER_PAGE}: denied as ${denied.state} (${denied.reasons.join(', ')}), let through ` +
+      'with "Proceed once": the tampered script ran there and the tampered stylesheet applied',
+    `then the vault in ${vaultIn}:`,
+    ...(await headFilesDenied(d, site, vault, seen)),
+    await expectPrivateStorage(d),
+  ];
+}
+
+/**
+ * The vault of a `cachedCode` site that Firefox loaded before the add-on was installed (the
+ * scenario's `visitBeforeInstall`), when nothing stood between it and the tampered files: the
+ * server is added, then the same tab loads the vault again.
+ */
+async function vaultCachedBeforeInstall(d: E2EDriver, fx: Fixtures): Promise<string[]> {
+  const site = fx.vaultwardenCachedCode;
+  const tab = await d.visitedTab();
+  expect(await d.ran(tab, TAMPER_MARKER), 'the tampered script before the install').toBe(true);
+  await addInstance(d, site);
+  const seen = site.log.length;
+  await d.navigate(tab, `${site.origin}/`);
+  return [
+    'before the add-on was installed: the vault loaded, the tampered script ran',
+    'the server added, the same tab loads the vault again:',
+    ...(await headFilesDenied(d, site, tab, seen)),
+    await expectPrivateStorage(d),
+  ];
+}
 
 export const SCENARIOS: readonly Scenario[] = [
   {
@@ -3263,6 +3408,138 @@ export const SCENARIOS: readonly Scenario[] = [
       } finally {
         fx.github.release();
       }
+    },
+  },
+  {
+    id: 'vw-cache-proceed-once-navcache',
+    title:
+      'With the navigation script cache on: a page let through with "Proceed once" ' +
+      '(BUILD_UNVERIFIED) loads the head script and stylesheet of the vault with other bytes, ' +
+      'cached for a year; the vault in the same tab → neither comes from memory (served ' +
+      'no-store, and the caches dropped before the page): both requests reach their filter and ' +
+      'are denied (MISMATCH bytes), the script never runs, the stylesheet never applies',
+    pkg: 'full',
+    prefs: NAVIGATION_CACHE,
+    run: (d, fx) => proceedOnceThenVault(d, fx.vaultwardenCachedCode, 'same tab'),
+  },
+  {
+    id: 'vw-cache-proceed-once',
+    title:
+      'The same with the default preferences (the shared stylesheet cache is always on) → ' +
+      'the script never runs, the stylesheet never applies',
+    pkg: 'full',
+    run: (d, fx) => proceedOnceThenVault(d, fx.vaultwardenCachedCode, 'same tab'),
+  },
+  {
+    id: 'vw-cache-proceed-once-other-tab',
+    title:
+      'With the navigation script cache on: the page let through with "Proceed once" stays ' +
+      'open and the vault opens in another tab → both requests reach their filter and are denied',
+    pkg: 'full',
+    prefs: NAVIGATION_CACHE,
+    run: (d, fx) => proceedOnceThenVault(d, fx.vaultwardenCachedCode, 'another tab'),
+  },
+  {
+    id: 'vw-cache-proceed-once-no-store',
+    title:
+      'With the navigation script cache on: the same as vw-cache-proceed-once-navcache with the ' +
+      'two files served no-store → both requests reach their filter and are denied',
+    pkg: 'full',
+    prefs: NAVIGATION_CACHE,
+    run: (d, fx) => proceedOnceThenVault(d, fx.vaultwardenCachedNoStore, 'same tab'),
+  },
+  {
+    id: 'vw-cache-before-install-navcache',
+    title:
+      'With the navigation script cache on: Firefox loaded the vault (the tampered head script ' +
+      'ran) before the add-on was installed; the server is added and the same tab loads the ' +
+      'vault again → the in-memory caches were dropped, so both files come from the HTTP cache ' +
+      'through their filter and are denied',
+    pkg: 'full',
+    prefs: NAVIGATION_CACHE,
+    visitBeforeInstall: fx => [`${fx.vaultwardenCachedCode.origin}/`],
+    run: vaultCachedBeforeInstall,
+  },
+  {
+    id: 'vw-cache-before-install',
+    title:
+      'The same with the default preferences (the stylesheet is in the shared stylesheet cache) ' +
+      '→ both files come from the HTTP cache through their filter and are denied',
+    pkg: 'full',
+    visitBeforeInstall: fx => [`${fx.vaultwardenCachedCode.origin}/`],
+    run: vaultCachedBeforeInstall,
+  },
+  {
+    id: 'vw-cache-denied-not-kept',
+    title:
+      'With the navigation script cache on: the vault whose tampered head script and stylesheet ' +
+      'were denied, loaded again in the same tab → both requests reach their filter again and ' +
+      'are denied again',
+    pkg: 'full',
+    prefs: NAVIGATION_CACHE,
+    async run(d, fx) {
+      const site = fx.vaultwardenCachedCode;
+      await addInstance(d, site);
+      const before = site.log.length;
+      const tab = await d.open(`${site.origin}/`);
+      const first = await headFilesDenied(d, site, tab, before);
+      const firstDoc = (await tabState(d, tab))!.top!.doc;
+      const seen = site.log.length;
+      await d.navigate(tab, `${site.origin}/`);
+      await poll(
+        'the second vault document',
+        () => tabState(d, tab),
+        t => t?.top !== null && t?.top?.doc !== firstDoc,
+      );
+      return [
+        'first visit:',
+        ...first,
+        'second visit, same tab:',
+        ...(await headFilesDenied(d, site, tab, seen)),
+        await expectPrivateStorage(d),
+      ];
+    },
+  },
+  {
+    id: 'vw-cache-early-hints',
+    title:
+      'A 103 Early Hints response names the tampered head script (rel=preload as=script, then ' +
+      'rel=modulepreload) a second before the vault document → the preload is filtered with the ' +
+      'document and denied: the page uses the emptied preload (no second request) or asks again ' +
+      'and is denied (MISMATCH bytes); the tampered script never runs',
+    pkg: 'full',
+    async run(d, fx) {
+      const site = fx.vaultwardenCachedCode;
+      const {script} = vaultHeadFiles(site.files);
+      await addInstance(d, site);
+      const lines: string[] = [];
+      for (const rel of ['preload', 'modulepreload'] as const) {
+        const seen = site.log.length;
+        const tab = await d.open(`${site.origin}/?early-hints=${rel}`);
+        expect(await d.ran(tab, TAMPER_MARKER), `${rel}: the tampered script ran`).toBe(false);
+        const t = await waitForState(d, tab, 'MISMATCH', settled);
+        const order = site.log.slice(seen).map(r => r.path);
+        expect(order.indexOf(script), `${rel}: the preload`).toBeGreaterThan(-1);
+        expect(order.indexOf(script), `${rel}: the preload`).toBeLessThan(order.indexOf('/'));
+        const answered = order.filter(p => p === script).length;
+        let how: string;
+        if (rel === 'preload') {
+          // The document's script took the preloaded response, which its filter had emptied.
+          expect(answered, `${rel}: requests for ${script}`).toBe(1);
+          how = 'the page took the preloaded response (no second request)';
+        } else {
+          // A module preload does not answer a classic script: the document asks again.
+          const shown = await shownHeadItems(d, site, tab);
+          expect(shown.script.outcome).toEqual({r: 'mismatch', reason: 'bytes'});
+          how = `the page asked again: ${itemLine(shown.script)}`;
+        }
+        lines.push(
+          `${rel}: the server answered ${script} before the document (${answered}x in all); ` +
+            `${how}; ${summary(t)}; the script never ran`,
+        );
+        await closeTabs(d, tab);
+      }
+      return [...lines, await expectPrivateStorage(d)];
     },
   },
   {

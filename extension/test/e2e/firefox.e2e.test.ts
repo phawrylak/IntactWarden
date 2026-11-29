@@ -76,7 +76,7 @@ describe.runIf(E2E_ENABLED)('e2e: official Firefox, temporary add-on, fixture se
       const started = Date.now();
       driver.logName = s.id;
       try {
-        await driver.install(s.pkg, s.prefs);
+        await driver.install(s.pkg, s.prefs, s.visitBeforeInstall?.(fx));
         const evidence = await s.run(driver, fx);
         results.push({id: s.id, title: s.title, ok: true, evidence, ms: Date.now() - started});
       } catch (e) {
