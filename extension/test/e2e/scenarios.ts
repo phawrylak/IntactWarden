@@ -2918,8 +2918,21 @@ export const SCENARIOS: readonly Scenario[] = [
           .slice(from)
           .filter(r => r.status === status)
           .map(r => r.path);
-      // Not protected yet: nothing is held or rewritten, and Firefox caches what it loads.
+      // Not protected yet: nothing is held or rewritten, and Firefox caches what it loads. Firefox
+      // writes its cache in the background and may not keep the first response in time, so the
+      // scenario starts once an unprotected visit was revalidated (304): the document is cached.
       const tab = await d.open(url);
+      expect(await tabState(d, tab)).toBeNull();
+      await poll(
+        'the document in the cache (an unprotected visit answered 304)',
+        async () => {
+          const from = site.log.length;
+          await d.navigate(tab, away);
+          await d.navigate(tab, url);
+          return answers(from, 304);
+        },
+        paths => paths.includes('/'),
+      );
       expect(await tabState(d, tab)).toBeNull();
       await d.navigate(tab, away);
       await addInstance(d, site);
@@ -2927,8 +2940,9 @@ export const SCENARIOS: readonly Scenario[] = [
       await d.navigate(tab, url);
       const t = await waitForState(d, tab, 'VERIFIED', allScriptsOk);
       expect(t.top!.binding).toMatchObject({buildId: BW_BUILD, assurance: 'release-exact'});
-      expect(answers(first, 304)).toContain('/');
-      expect(answers(first, 200)).not.toContain('/');
+      const firstLog = JSON.stringify(site.log.slice(first));
+      expect(answers(first, 304), firstLog).toContain('/');
+      expect(answers(first, 200), firstLog).not.toContain('/');
       const notModified = answers(first, 304);
       // The policies in force on the revalidated document: an image from another origin breaks
       // only the server's, and an inline script is reported by the floor as well.
