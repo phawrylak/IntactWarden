@@ -809,7 +809,7 @@
     "message": "Alerty"
   },
   "options_deep_verify_intro": {
-    "message": "Gdy witryna działa na wydaniu, którego IntactWarden jeszcze nie ma, przeglądarka pobiera je z GitHuba (ok. 50–60 MB) i sama buduje manifest."
+    "message": "Gdy witryna działa na wydaniu, którego IntactWarden jeszcze nie ma, przeglądarka pobiera je z GitHuba (ok. 40–60 MB) i sama buduje manifest."
   },
   "options_heading": {
     "message": "Ustawienia IntactWarden"
