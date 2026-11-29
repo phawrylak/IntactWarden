@@ -17,6 +17,7 @@ export type VerdictState =
   | 'UNVERIFIED_STYLE'
   | 'RECOVERING'
   | 'ROLLBACK'
+  | 'NEW_RELEASE'
   | 'NEW_BUILD'
   | 'NOT_COVERED'
   | 'VERIFIED'
@@ -130,12 +131,15 @@ export const LATTICE: readonly LatticeRow[] = Object.freeze([
     // oldest one the extension accepts for the deployment, genuine or not.
     // rollback: on the Bitwarden cloud, a build older than the newest one this
     // browser saw on the site (on a self-hosted server that is ROLLBACK).
+    // release-withdrawn: the release is no longer on GitHub (seen by the check
+    // of a new release, NEW_RELEASE).
     reasons: [
       'not-derivable',
       'selfhost-unpublished',
       'image-only-release',
       'below-minimum',
       'rollback',
+      'release-withdrawn',
     ],
     action: 'deny',
     proceed_once: true,
@@ -184,6 +188,17 @@ export const LATTICE: readonly LatticeRow[] = Object.freeze([
     colour: 'amber',
     icon: 'amber',
     reasons: [],
+    action: 'allow',
+  }),
+  row({
+    // The user's waiting time for new releases (Settings): GitHub published the release less
+    // than that long ago (recent), or it has passed and GitHub has not been asked since whether
+    // the release is still there unchanged (unchecked).
+    state: 'NEW_RELEASE',
+    rank: 12,
+    colour: 'amber',
+    icon: 'amber',
+    reasons: ['recent', 'unchecked'],
     action: 'allow',
   }),
   row({

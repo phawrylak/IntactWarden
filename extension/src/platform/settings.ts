@@ -4,7 +4,13 @@
  * only writer.
  */
 
-import {DEFAULT_SETTINGS, LOCAL_KEYS, type Settings, type SettingsPatch} from '../contracts.ts';
+import {
+  DEFAULT_SETTINGS,
+  LOCAL_KEYS,
+  RELEASE_WAIT_MAX_HOURS,
+  type Settings,
+  type SettingsPatch,
+} from '../contracts.ts';
 import {errorName, logWarn} from './guard.ts';
 import {broadcast, type Router} from './messaging.ts';
 import {createLocalStore} from './storage.ts';
@@ -15,9 +21,16 @@ export interface SettingsStore {
   /** Current settings (DEFAULT_SETTINGS before ready() resolves). */
   get(): Settings;
   update(patch: SettingsPatch): Promise<Settings>;
+  /** Called after each update with the new settings (the background's own listeners). */
+  onChange(listener: (settings: Settings) => void): void;
 }
 
 const bool = (v: unknown, d: boolean): boolean => (typeof v === 'boolean' ? v : d);
+/** A whole number of hours from 0 to RELEASE_WAIT_MAX_HOURS, or `d`. */
+const hours = (v: unknown, d: number): number =>
+  Number.isInteger(v) && (v as number) >= 0 && (v as number) <= RELEASE_WAIT_MAX_HOURS
+    ? (v as number)
+    : d;
 const obj = (v: unknown): Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 
@@ -28,6 +41,7 @@ export function normalizeSettings(raw: unknown): Settings {
   return {
     v: 1,
     notifications: bool(r.notifications, d.notifications),
+    releaseWaitHours: hours(r.releaseWaitHours, d.releaseWaitHours),
   };
 }
 
@@ -39,6 +53,7 @@ export function createSettingsStore(ext: Ext): SettingsStore {
   const local = createLocalStore(ext);
   let current: Settings = DEFAULT_SETTINGS;
   let chain: Promise<unknown> = Promise.resolve();
+  const listeners: ((settings: Settings) => void)[] = [];
   const loaded = (async () => {
     try {
       current = normalizeSettings(await local.get(LOCAL_KEYS.settings));
@@ -51,6 +66,7 @@ export function createSettingsStore(ext: Ext): SettingsStore {
   return {
     ready: () => loaded,
     get: () => current,
+    onChange: listener => void listeners.push(listener),
     update(patch) {
       const run = chain.then(async () => {
         await loaded;
@@ -58,6 +74,13 @@ export function createSettingsStore(ext: Ext): SettingsStore {
         current = next;
         await local.set(LOCAL_KEYS.settings, next);
         broadcast(ext, 'SETTINGS_UPDATED', {settings: next});
+        for (const l of listeners) {
+          try {
+            l(next);
+          } catch (e) {
+            logWarn('settings-listener', {error: errorName(e)});
+          }
+        }
         return next;
       });
       chain = run.catch(() => undefined);

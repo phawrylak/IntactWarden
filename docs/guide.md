@@ -59,7 +59,8 @@ part of each address after `?` or `#`.
 | State | Meaning | What to do |
 |---|---|---|
 | New build | The site runs a release IntactWarden does not have yet; your browser is fetching it from GitHub | Wait; the page reloads by itself |
-| Build not verified | No GitHub release explains the build (unpublished, custom or it cannot be downloaded), or the release is too old: below the [minimum version](#minimum-versions), or on the Bitwarden cloud older than one this browser already saw there | Blocked ([blocked pages](#when-a-page-is-blocked)). On your own server, **Retry** or **Proceed once**; on the Bitwarden cloud, stop and try again later |
+| New release | Every file matches its GitHub release, but that release is younger than the [waiting time](#waiting-for-new-releases) you set, or IntactWarden has not been able to check it again since that time passed; allowed | If you can, wait before you unlock your vault |
+| Build not verified | No GitHub release explains the build (unpublished, custom or it cannot be downloaded), the release was withdrawn from GitHub ([waiting for new releases](#waiting-for-new-releases)), or the release is too old: below the [minimum version](#minimum-versions), or on the Bitwarden cloud older than one this browser already saw there | Blocked ([blocked pages](#when-a-page-is-blocked)). On your own server, **Retry** or **Proceed once**; on the Bitwarden cloud, stop and try again later |
 | Unverified page on this site | Another open page of the site runs code nobody verified, and could control this tab | Close that page and any tab it opened, then reload |
 | Third-party code | The page wants a payment script that no release contains | See [paying Bitwarden](#paying-bitwarden) |
 | Server stylesheet not accepted | A Vaultwarden server's own stylesheet does more than hide standard elements; it is replaced with an empty one | Ask the admin ([generated pages](#pages-your-server-generates)) |
@@ -137,6 +138,23 @@ address without an account: the release, the commit of its tag and the release f
 tags need a fourth, for the tag itself. The Bitwarden cloud's three configuration files come from
 `raw.githubusercontent.com`, which does not count. `vault.bitwarden.com` and `vault.bitwarden.eu`
 each need their own deep verify of a release. Stored manifests need no request.
+
+### Waiting for new releases
+
+A harmful release, published by someone who took over a vendor's release process, matches GitHub
+like any other. Such releases are often found and withdrawn within hours, so you can have
+IntactWarden hold new releases: **Settings** → **Wait before using a new release (hours)**, from 1
+to 72 (0, the default, turns it off). For that many hours after GitHub published a release, or last
+uploaded its file, its pages are **New release** (amber): they work, but you can wait before you
+unlock your vault. Meanwhile, when such a page loads, IntactWarden asks GitHub again whether the
+release is still there unchanged, at most every 15 minutes per release (2 or 3 API requests): a
+release that is gone is Build not verified, one whose file or tag changed is Disputed. Once the time
+has passed, the release turns green after one more check.
+
+It does not help against a harmful release nobody notices, and it relies on your computer's clock.
+On the Bitwarden cloud everyone gets a new release at once, so waiting means not using the web
+vault, or using the Bitwarden apps, for that time. A release whose manifest came with IntactWarden
+is not held.
 
 ## Paying Bitwarden
 

@@ -896,6 +896,27 @@
   "options_notifications_hint": {
     "message": "Powiadomienia to zabezpieczenie na wypadek, gdy ikona jest poza zasięgiem wzroku."
   },
+  "options_release_wait": {
+    "message": "Czekaj z użyciem nowego wydania (godziny)"
+  },
+  "options_release_wait_hint": {
+    "message": "Przez tyle godzin od publikacji wydania na GitHubie jego strony mają stan Nowe wydanie (bursztynowy), żeby można było poczekać z odblokowaniem sejfu: nowe wydania są czasem wycofywane w pierwszych godzinach, gdy ktoś odkryje, że są szkodliwe. W tym czasie IntactWarden ponownie pyta GitHuba, czy wydanie nadal tam jest. 0 wyłącza tę funkcję; najwyżej $MAX$.",
+    "description": "Placeholders: $MAX$.",
+    "placeholders": {
+      "max": {
+        "content": "$1"
+      }
+    }
+  },
+  "options_release_wait_invalid": {
+    "message": "Wpisz liczbę całkowitą godzin od 0 do $MAX$.",
+    "description": "Placeholders: $MAX$.",
+    "placeholders": {
+      "max": {
+        "content": "$1"
+      }
+    }
+  },
   "options_page_title": {
     "message": "IntactWarden: ustawienia"
   },
@@ -1211,6 +1232,9 @@
   "reason_BUILD_UNVERIFIED__rollback": {
     "message": "Chmura Bitwardena serwuje kompilację starszą niż najnowsza, którą ta przeglądarka już tam widziała. Chmura nie wraca do starszych kompilacji, więc to nietypowe."
   },
+  "reason_BUILD_UNVERIFIED__release_withdrawn": {
+    "message": "Wydania, z którym zgadza się ta kompilacja, nie ma już na GitHubie: wycofano wydanie albo jego plik. IntactWarden sprawdza ponownie przy wczytaniu strony i zaakceptuje kompilację, jeśli wydanie wróci."
+  },
   "reason_CO_RESIDENT_UNVERIFIED__released_mismatch": {
     "message": "Otwarto stronę z niezgodnością."
   },
@@ -1246,6 +1270,12 @@
   },
   "reason_NEW_BUILD__unavailable": {
     "message": "Nie można teraz pobrać wydania z GitHuba."
+  },
+  "reason_NEW_RELEASE__recent": {
+    "message": "Od publikacji tego wydania na GitHubie (albo ostatniego wgrania jego pliku) minęło mniej niż czas oczekiwania ustawiony w Ustawieniach. W tym czasie IntactWarden sprawdza na GitHubie, nie częściej niż co 15 minut, czy wydanie nadal tam jest i się nie zmieniło."
+  },
+  "reason_NEW_RELEASE__unchecked": {
+    "message": "Czas oczekiwania minął, ale IntactWarden nie zdołał jeszcze sprawdzić na GitHubie, czy wydanie nadal tam jest. Spróbuje ponownie przy wczytaniu strony."
   },
   "reason_NOT_COVERED__admin_portal": {
     "message": "To jest panel administracyjny."
@@ -1352,7 +1382,7 @@
     "message": "Kompilacja niezweryfikowana"
   },
   "state_BUILD_UNVERIFIED_desc": {
-    "message": "IntactWarden nie akceptuje tej kompilacji: nie wyjaśnia jej żadne wydanie na GitHubie albo jej wydanie jest starsze, niż IntactWarden akceptuje w tej witrynie. Zmodyfikowany serwer może wyglądać tak samo."
+    "message": "IntactWarden nie akceptuje tej kompilacji: nie wyjaśnia jej żadne wydanie na GitHubie, jej wydanie wycofano z GitHuba albo jest ono starsze, niż IntactWarden akceptuje w tej witrynie. Zmodyfikowany serwer może wyglądać tak samo."
   },
   "state_CO_RESIDENT_UNVERIFIED": {
     "message": "Niezweryfikowana strona w tej witrynie"
@@ -1377,6 +1407,12 @@
   },
   "state_NEW_BUILD_desc": {
     "message": "Ta witryna działa na nowej kompilacji, której IntactWarden nie porównał jeszcze z jej wydaniem na GitHubie."
+  },
+  "state_NEW_RELEASE": {
+    "message": "Nowe wydanie"
+  },
+  "state_NEW_RELEASE_desc": {
+    "message": "Każdy plik zgadza się z wydaniem na GitHubie, ale to wydanie jest nowe. Nowe wydania są czasem wycofywane w pierwszych godzinach, gdy ktoś odkryje, że są szkodliwe. Jeśli możesz, poczekaj z odblokowaniem sejfu."
   },
   "state_NOT_COVERED": {
     "message": "Poza zakresem"

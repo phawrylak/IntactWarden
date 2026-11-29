@@ -9,7 +9,14 @@
 import {describe, expect, it, vi} from 'vitest';
 import {sha256Hex} from '@intactwarden/core/hash/sha256.ts';
 import {createFirefoxBackend, isOwnRequest} from '../../src/backends/firefox/index.ts';
-import {r4Ms, SESSION_LIMITS, type ProtectedOrigin} from '../../src/contracts.ts';
+import {
+  DEFAULT_SETTINGS,
+  r4Ms,
+  SESSION_LIMITS,
+  type CoreRef,
+  type LoadedCore,
+  type ProtectedOrigin,
+} from '../../src/contracts.ts';
 import {popupView} from '../../src/ui/popup/model.ts';
 import type {BlockingResponse, WebRequestDetails} from '../../src/platform/webext.ts';
 import {
@@ -22,6 +29,7 @@ import {
 import {
   bytes,
   createWorld,
+  FakeTrust,
   VW_ORIGIN,
   vwCore,
   vwOrigin,
@@ -1384,6 +1392,86 @@ describe("Firefox's in-memory caches are dropped", () => {
     } finally {
       warn.mockRestore();
     }
+  });
+});
+
+/**
+ * The user's waiting time for new releases (Settings): a page of a release GitHub published less
+ * than that long ago is NEW_RELEASE (amber, allowed) and the release is checked on GitHub again;
+ * once the time has passed and a check confirmed the release, the page is green without a reload;
+ * a release found withdrawn is Build not verified.
+ */
+describe('the waiting time for new releases', () => {
+  const HOUR = 60 * 60 * 1000;
+  const KEY = {app: 'vaultwarden-web', variant: 'release', version: '2026.10.1'};
+  const built = (over: Partial<CoreRef>): LoadedCore => {
+    const c = core1();
+    return {...c, ref: {...c.ref, source: 'deep-verify', ...over}};
+  };
+
+  async function vault(trust: FakeTrust, timers: FakeTimers, hours: number): Promise<World> {
+    const w = await createWorld({
+      trust,
+      timers,
+      settings: () => ({...DEFAULT_SETTINGS, releaseWaitHours: hours}),
+    });
+    const doc = await navigate(w, INDEX);
+    expect(doc.filter.output).toEqual(INDEX);
+    await script(w, MAIN);
+    return w;
+  }
+
+  it('a page of a release younger than it is New release, allowed, and the release is checked', async () => {
+    const timers = new FakeTimers();
+    const now = timers.clock();
+    const trust = new FakeTrust([built({releasedAt: now - HOUR, checkedAt: now - HOUR})]);
+    const w = await vault(trust, timers, 24);
+    expect(await w.tab(1)).toMatchObject({state: 'NEW_RELEASE', reasons: ['recent']});
+    expect(trust.checked).toContainEqual(KEY);
+  });
+
+  it('off (0 hours): VERIFIED, and GitHub is not asked', async () => {
+    const timers = new FakeTimers();
+    const now = timers.clock();
+    const trust = new FakeTrust([built({releasedAt: now - HOUR, checkedAt: now - HOUR})]);
+    const w = await vault(trust, timers, 0);
+    expect((await w.tab(1))?.state).toBe('VERIFIED');
+    expect(trust.checked).toEqual([]);
+  });
+
+  it('once the time has passed and a check confirmed the release, VERIFIED without a reload', async () => {
+    const timers = new FakeTimers();
+    const released = timers.clock() - HOUR;
+    const trust = new FakeTrust([built({releasedAt: released, checkedAt: released})]);
+    const w = await vault(trust, timers, 6);
+    expect((await w.tab(1))?.state).toBe('NEW_RELEASE');
+    timers.now = released + 6 * HOUR;
+    trust.onCheck = () => {
+      trust.onCheck = null;
+      trust.cores = [built({releasedAt: released, checkedAt: timers.clock()})];
+      return true;
+    };
+    await w.engine.settingsChanged();
+    await w.settle();
+    expect((await w.tab(1))?.state).toBe('VERIFIED');
+  });
+
+  it('a release the check finds withdrawn is Build not verified', async () => {
+    const timers = new FakeTimers();
+    const now = timers.clock();
+    const trust = new FakeTrust([built({releasedAt: now - HOUR, checkedAt: now - HOUR})]);
+    // The store asks GitHub at most every 15 minutes: one check here changes the ref.
+    trust.onCheck = () => {
+      trust.onCheck = null;
+      trust.cores = [built({releasedAt: now - HOUR, checkedAt: now - HOUR, status: 'withdrawn'})];
+      return true;
+    };
+    const w = await vault(trust, timers, 24);
+    await w.settle();
+    expect(await w.tab(1)).toMatchObject({
+      state: 'BUILD_UNVERIFIED',
+      reasons: ['release-withdrawn'],
+    });
   });
 });
 

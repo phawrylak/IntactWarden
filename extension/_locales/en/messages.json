@@ -924,6 +924,27 @@
   "options_notifications_hint": {
     "message": "Notifications are the safety net when the icon is out of sight."
   },
+  "options_release_wait": {
+    "message": "Wait before using a new release (hours)"
+  },
+  "options_release_wait_hint": {
+    "message": "For this many hours after GitHub publishes a release, its pages are New release (amber), so you can wait before you unlock your vault: new releases are sometimes withdrawn in their first hours, when someone finds that they are harmful. Meanwhile IntactWarden asks GitHub again whether the release is still there. 0 turns this off; at most $MAX$.",
+    "description": "Placeholders: $MAX$.",
+    "placeholders": {
+      "max": {
+        "content": "$1"
+      }
+    }
+  },
+  "options_release_wait_invalid": {
+    "message": "Enter a whole number of hours from 0 to $MAX$.",
+    "description": "Placeholders: $MAX$.",
+    "placeholders": {
+      "max": {
+        "content": "$1"
+      }
+    }
+  },
   "options_page_title": {
     "message": "IntactWarden: settings"
   },
@@ -1254,6 +1275,9 @@
   "reason_BUILD_UNVERIFIED__rollback": {
     "message": "The Bitwarden cloud serves a build older than the newest one this browser has already seen there. The cloud does not go back to older builds, so this is unusual."
   },
+  "reason_BUILD_UNVERIFIED__release_withdrawn": {
+    "message": "The release this build matches is no longer on GitHub: the release or its file was withdrawn. IntactWarden checks again when the page loads, and accepts the build if the release is back."
+  },
   "reason_CO_RESIDENT_UNVERIFIED__released_mismatch": {
     "message": "A page with a mismatch was opened."
   },
@@ -1289,6 +1313,12 @@
   },
   "reason_NEW_BUILD__unavailable": {
     "message": "The GitHub release cannot be fetched right now."
+  },
+  "reason_NEW_RELEASE__recent": {
+    "message": "GitHub published this release, or last uploaded its file, less than the waiting time you set in Settings ago. Meanwhile IntactWarden checks on GitHub, at most every 15 minutes, that the release is still there unchanged."
+  },
+  "reason_NEW_RELEASE__unchecked": {
+    "message": "The waiting time has passed, but IntactWarden has not yet been able to check on GitHub that the release is still there. It tries again when the page loads."
   },
   "reason_NOT_COVERED__admin_portal": {
     "message": "This is the admin panel."
@@ -1396,7 +1426,7 @@
     "message": "Build not verified"
   },
   "state_BUILD_UNVERIFIED_desc": {
-    "message": "IntactWarden does not accept this build: no GitHub release explains it, or its release is older than IntactWarden accepts on this site. A modified server can look the same."
+    "message": "IntactWarden does not accept this build: no GitHub release explains it, its release was withdrawn from GitHub, or its release is older than IntactWarden accepts on this site. A modified server can look the same."
   },
   "state_CO_RESIDENT_UNVERIFIED": {
     "message": "Unverified page on this site"
@@ -1421,6 +1451,12 @@
   },
   "state_NEW_BUILD_desc": {
     "message": "This site runs a new build that IntactWarden has not checked against its GitHub release yet."
+  },
+  "state_NEW_RELEASE": {
+    "message": "New release"
+  },
+  "state_NEW_RELEASE_desc": {
+    "message": "Every file matches its GitHub release, but that release is new. New releases are sometimes withdrawn in their first hours, when someone finds that they are harmful. If you can, wait before you unlock your vault."
   },
   "state_NOT_COVERED": {
     "message": "Not covered"

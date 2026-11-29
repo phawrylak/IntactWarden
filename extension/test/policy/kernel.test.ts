@@ -737,6 +737,7 @@ function ev(over: Partial<EvaluateInput> = {}, s: Partial<DocumentSessionRecord>
     permissionGranted: true,
     rollback: false,
     deploymentKind: 'self-hosted',
+    newRelease: null,
     ...over,
   });
 }
@@ -978,6 +979,34 @@ describe('evaluateSession', () => {
       'below-minimum',
       'rollback',
     ]);
+  });
+  it('a new release is amber and allowed; a withdrawn one is denied like an unpublished build', () => {
+    const recent = ev({newRelease: 'recent'});
+    expect(recent).toMatchObject({
+      state: 'NEW_RELEASE',
+      reasons: ['recent'],
+      action: 'allow',
+      denial: null,
+      alert: null,
+    });
+    expect(ev({newRelease: 'unchecked'}).reasons).toEqual(['unchecked']);
+    // Not without a bound document, and never above a state that outranks it.
+    expect(ev({newRelease: 'recent'}, {binding: null, docClass: 'not-covered'}).state).toBe(
+      'NOT_COVERED',
+    );
+    expect(ev({newRelease: 'recent', rollback: true}).state).toBe('ROLLBACK');
+    // R6 does not hold it: once the time has passed and the check came, the page is green.
+    expect(ev({}, {peakState: 'NEW_RELEASE'}).state).toBe('VERIFIED');
+
+    const withdrawn = ev({buildStatus: 'withdrawn'});
+    expect(withdrawn).toMatchObject({
+      state: 'BUILD_UNVERIFIED',
+      reasons: ['release-withdrawn'],
+      action: 'deny',
+      denial: {state: 'BUILD_UNVERIFIED', proceedOnce: true},
+      alert: null,
+    });
+    expect(ev({buildStatus: 'withdrawn', deploymentKind: 'cloud'}).denial?.proceedOnce).toBe(false);
   });
   it('red states write sticky alerts and report newRed once', () => {
     const items = {

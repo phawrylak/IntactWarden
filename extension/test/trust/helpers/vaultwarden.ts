@@ -56,6 +56,9 @@ export function publishVw(
     tarball?: boolean;
     digest?: string | null;
     immutable?: boolean;
+    /** GitHub's `published_at` and the asset's `updated_at` (default: the emulator's). */
+    publishedAt?: string;
+    updatedAt?: string;
   } = {},
 ): VwAssets {
   const a = vwAssets(version);
@@ -65,6 +68,7 @@ export function publishVw(
     repo: VW_REPO,
     tag: a.tag,
     ...(options.immutable === undefined ? {} : {immutable: options.immutable}),
+    ...(options.publishedAt === undefined ? {} : {publishedAt: options.publishedAt}),
     assets:
       options.tarball === false
         ? []
@@ -73,6 +77,7 @@ export function publishVw(
               name: a.asset,
               bytes: a.tarball,
               ...(options.digest === undefined ? {} : {digest: options.digest}),
+              ...(options.updatedAt === undefined ? {} : {updatedAt: options.updatedAt}),
             },
           ],
   });

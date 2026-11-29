@@ -6,7 +6,7 @@ import {
   SECONDARY_BACKOFF_MS,
 } from '../../src/trust/github.ts';
 import {createFakeFetch, jsonResponse} from './helpers/fakeFetch.ts';
-import {createGitHubEmulator, emuAssetId} from './helpers/githubEmulator.ts';
+import {createGitHubEmulator, EMU_PUBLISHED_AT, emuAssetId} from './helpers/githubEmulator.ts';
 import {manualClock, memoryKv} from './helpers/memory.ts';
 import {publishVw, sha256, VW_REPO_ID} from './helpers/vaultwarden.ts';
 
@@ -38,7 +38,9 @@ describe('GitHub REST client', () => {
       sha256: sha256(a.tarball),
       downloadUrl: `https://github.com/dani-garcia/bw_web_builds/releases/download/v2026.11.0/${a.asset}`,
       uploaded: true,
+      updatedAt: Date.parse(EMU_PUBLISHED_AT),
     });
+    expect(r.value.publishedAt).toBe(Date.parse(EMU_PUBLISHED_AT));
     const call = fake.calls[0]!;
     expect(call.url).toBe(RELEASE_URL);
     expect(call.init.credentials).toBe('omit');
@@ -225,6 +227,25 @@ describe('reduceRelease', () => {
       ['f', null, false],
     ]);
     expect(reduceRelease({tag_name: 1, assets: []})).toBeNull();
+  });
+
+  it("reads the publication and upload times only as GitHub's UTC timestamps", () => {
+    const times = (published: unknown, updated: unknown) => {
+      const r = reduceRelease({
+        tag_name: 't',
+        published_at: published,
+        assets: [{id: 1, name: 'a', size: 1, browser_download_url: 'u', updated_at: updated}],
+      });
+      return [r?.publishedAt, r?.assets[0]?.updatedAt];
+    };
+    expect(times('2026-11-20T10:00:00Z', '2026-11-21T08:30:00Z')).toEqual([
+      Date.parse('2026-11-20T10:00:00Z'),
+      Date.parse('2026-11-21T08:30:00Z'),
+    ]);
+    // Missing (a draft has no publication time), malformed or not UTC: unknown.
+    expect(times(null, undefined)).toEqual([null, null]);
+    expect(times('2026-11-20', 'yesterday')).toEqual([null, null]);
+    expect(times('2026-11-20T10:00:00+02:00', 1764000000000)).toEqual([null, null]);
   });
 
   it('reads immutable as true only when GitHub reports true', () => {

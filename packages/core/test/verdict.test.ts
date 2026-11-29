@@ -24,6 +24,7 @@ const RANKS: Record<VerdictState, number> = {
   UNVERIFIED_STYLE: 16,
   RECOVERING: 14,
   ROLLBACK: 13,
+  NEW_RELEASE: 12,
   NEW_BUILD: 11,
   NOT_COVERED: 6,
   VERIFIED: 1,
@@ -80,6 +81,8 @@ describe('verdict lattice table', () => {
       // amber.
       'below-minimum',
       'rollback',
+      // The check of a new release found it no longer on GitHub.
+      'release-withdrawn',
     ]);
     // Every reason is denied; "Proceed once" (on a self-hosted server) is the only way past.
     expect(bu.action).toBe('deny');
@@ -96,6 +99,13 @@ describe('verdict lattice table', () => {
     expect(stateRow('NEW_BUILD').action).toBe('deny-with-auto-retry');
     expect(stateRow('ROLLBACK')).toMatchObject({colour: 'amber', reasons: [], action: 'allow'});
     expect(stateRow('ROLLBACK').proceed_once).toBeUndefined();
+    // A new release only asks the user to wait: amber, never denied.
+    expect(stateRow('NEW_RELEASE')).toMatchObject({
+      colour: 'amber',
+      reasons: ['recent', 'unchecked'],
+      action: 'allow',
+    });
+    expect(stateRow('NEW_RELEASE').proceed_once).toBeUndefined();
     // An auth-flow page with content is denied like /admin, with no way past it.
     expect(stateRow('NOT_COVERED').action).toBe('deny');
     expect(stateRow('NOT_COVERED').proceed_once).toBeUndefined();

@@ -32,6 +32,8 @@ export interface GitHubAsset {
   readonly downloadUrl: string;
   /** `state === "uploaded"` (or no state reported). */
   readonly uploaded: boolean;
+  /** GitHub's `updated_at` (the last upload), or null when missing or malformed. */
+  readonly updatedAt: number | null;
 }
 
 export interface GitHubRelease {
@@ -42,6 +44,8 @@ export interface GitHubRelease {
    * reports anything but true).
    */
   readonly immutable: boolean;
+  /** GitHub's `published_at`, or null when missing or malformed. */
+  readonly publishedAt: number | null;
   readonly assets: readonly GitHubAsset[];
 }
 
@@ -110,9 +114,17 @@ function readState(raw: unknown): GitHubState {
 
 // Response reduction: only the fields deep verify needs are kept.
 
+/** GitHub's ISO 8601 UTC time ("2026-11-20T15:04:05Z") in ms, or null. */
+function timeOf(raw: unknown): number | null {
+  if (typeof raw !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/.test(raw))
+    return null;
+  const ms = Date.parse(raw);
+  return Number.isSafeInteger(ms) && ms > 0 ? ms : null;
+}
+
 function reduceAsset(raw: unknown): GitHubAsset | null {
   if (!isRecord(raw)) return null;
-  const {id, name, size, digest, browser_download_url: url, state} = raw;
+  const {id, name, size, digest, browser_download_url: url, state, updated_at: updated} = raw;
   if (!isSafeCount(id) || id < 1) return null;
   if (typeof name !== 'string' || name.length === 0 || name.length > 255) return null;
   if (!isSafeCount(size)) return null;
@@ -129,20 +141,27 @@ function reduceAsset(raw: unknown): GitHubAsset | null {
     sha256,
     downloadUrl: url,
     uploaded: state === undefined || state === 'uploaded',
+    updatedAt: timeOf(updated),
   };
 }
 
 /** Reduces a release JSON object; null when it is not a release. */
 export function reduceRelease(raw: unknown): GitHubRelease | null {
   if (!isRecord(raw)) return null;
-  const {tag_name: tag, draft, immutable, assets} = raw;
+  const {tag_name: tag, draft, immutable, assets, published_at: published} = raw;
   if (typeof tag !== 'string' || !Array.isArray(assets) || assets.length > MAX_ASSETS) return null;
   const reduced: GitHubAsset[] = [];
   for (const a of assets) {
     const r = reduceAsset(a);
     if (r !== null) reduced.push(r);
   }
-  return {tag, draft: draft === true, immutable: immutable === true, assets: reduced};
+  return {
+    tag,
+    draft: draft === true,
+    immutable: immutable === true,
+    publishedAt: timeOf(published),
+    assets: reduced,
+  };
 }
 
 interface GitObjectRef {

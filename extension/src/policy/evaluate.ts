@@ -3,7 +3,7 @@
  * test/policy/rules.test.ts). Joins all contributions with the lattice from
  * @intactwarden/core (join, stateRow), applies R6 monotonicity with its
  * exceptions (CHECKING clears; NEW_BUILD resolves; RECOVERING ends with the
- * alert), R13 taint before green, an open origin alert withholding green, and
+ * alert; NEW_RELEASE ends with the waiting time), R13 taint before green, an open origin alert withholding green, and
  * computes the document's action and the origin alert to raise. VERIFIED has
  * one source, the base contribution of a bound, verified document; every
  * other requirement of green is a contribution that outranks it.
@@ -180,6 +180,12 @@ function evaluateInner(i: EvaluateInput): Evaluation {
   // commit or tag object): red with evidence.
   if (s.binding !== null && i.buildStatus === 'disputed')
     c.push(contrib('DISPUTED', 'pin-changed'));
+  // The release is no longer on GitHub (a check of a new release found it gone): denied, like a
+  // build that matches no published release.
+  if (s.binding !== null && i.buildStatus === 'withdrawn')
+    c.push(contrib('BUILD_UNVERIFIED', 'release-withdrawn'));
+  // Within the user's waiting time for new releases: amber, allowed.
+  if (s.binding !== null && i.newRelease !== null) c.push(contrib('NEW_RELEASE', i.newRelease));
   if (!i.permissionGranted) c.push(contrib('PROTECTION_LOST', 'permission-revoked', 'unchecked'));
   for (const sensor of s.sensors) {
     const sc = sensorContribution(sensor.event);
@@ -219,10 +225,12 @@ function evaluateInner(i: EvaluateInput): Evaluation {
     top = 'PROTECTION_LOST';
   }
   // R6 with its exceptions: a resolved NEW_BUILD does not hold the state up, nor does RECOVERING
-  // once its alert is closed.
+  // once its alert is closed, nor NEW_RELEASE once the waiting time and its check are done.
   const resolved = s.binding !== null || s.unknownBuild?.decision?.k === 'final';
   const peak =
-    (s.peakState === 'NEW_BUILD' && resolved) || s.peakState === 'RECOVERING'
+    (s.peakState === 'NEW_BUILD' && resolved) ||
+    s.peakState === 'RECOVERING' ||
+    s.peakState === 'NEW_RELEASE'
       ? 'NOT_PROTECTED'
       : s.peakState;
   let state = join(top, isGreen(peak) ? 'NOT_PROTECTED' : peak);

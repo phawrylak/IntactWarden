@@ -33,6 +33,13 @@ All notable changes to this project are documented here. The project follows
 - **A hint for rebuilt Vaultwarden web vaults**: a Mismatch on a Vaultwarden server now says that a
   web vault a distribution rebuilt from source (Arch Linux, NixOS) gives Mismatch too, and links to
   the guide's `WEB_VAULT_FOLDER` advice. The block itself is unchanged.
+- **Wait before using a new release** (settings, off by default): for the number of hours you set,
+  from 1 to 72, a page of a release GitHub published (or whose file it last uploaded) less than
+  that long ago is New release (amber), so you can wait before you unlock your vault: a harmful
+  release is sometimes found and withdrawn within hours. Meanwhile, when a page of it loads,
+  IntactWarden asks GitHub again, at most every 15 minutes per release, whether the release is
+  still there unchanged: a release that is gone is Build not verified, one whose file or tag
+  changed is Disputed. Once the time has passed, the release turns green after one more check.
 - **Manifests are kept**: the code that builds manifests did not change, so this update keeps the
   manifests built by 1.0.1 and downloads no release again.
 - **A simpler popup**: clicking the icon shows the state's shield, a sentence, the site, the

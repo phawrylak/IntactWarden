@@ -88,12 +88,24 @@ describe('settings', () => {
       list: [1, 2],
     });
     expect(s).toEqual(DEFAULT_SETTINGS);
-    expect(Object.keys(s).sort()).toEqual(['notifications', 'v']);
+    expect(Object.keys(s).sort()).toEqual(['notifications', 'releaseWaitHours', 'v']);
+  });
+  it('keeps a waiting time for new releases of 0 to 72 whole hours', () => {
+    for (const h of [0, 1, 24, 72])
+      expect(normalizeSettings({releaseWaitHours: h}).releaseWaitHours).toBe(h);
+    for (const h of [-1, 73, 6.5, '6', null, Number.NaN])
+      expect(normalizeSettings({releaseWaitHours: h}).releaseWaitHours).toBe(0);
+    expect(applySettingsPatch(DEFAULT_SETTINGS, {releaseWaitHours: 12})).toEqual({
+      v: 1,
+      notifications: true,
+      releaseWaitHours: 12,
+    });
   });
   it('ignores the deepVerify setting that earlier builds stored', () => {
     expect(normalizeSettings({v: 1, notifications: false, deepVerify: {auto: false}})).toEqual({
       v: 1,
       notifications: false,
+      releaseWaitHours: 0,
     });
   });
   it('the store persists and broadcasts an update', async () => {

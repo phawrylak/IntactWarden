@@ -1082,3 +1082,95 @@ describe('trust store: persistence', () => {
     await pending;
   });
 });
+
+describe('trust store: checks of new releases', () => {
+  const PUBLISHED = '2026-11-06T09:00:00Z';
+  const UPLOADED = '2026-11-06T10:30:00Z';
+  const QUARTER = 15 * 60_000;
+
+  async function built(options: Options = {}) {
+    const s = setup(options);
+    publishVw(s.emu, NEW, {publishedAt: PUBLISHED, updatedAt: UPLOADED});
+    expect((await s.store.ensureRelease({key: key(NEW), trigger: 'unknown-build'})).ok).toBe(true);
+    return s;
+  }
+  const refOf = async (store: ReturnType<typeof setup>['store']) =>
+    (await getCore(store, key(NEW)))?.ref;
+
+  it('records when GitHub published the release or uploaded its file, the later one, and the check', async () => {
+    const {store, clock} = await built();
+    expect(await refOf(store)).toMatchObject({
+      releasedAt: Date.parse(UPLOADED),
+      checkedAt: clock.now(),
+    });
+  });
+
+  it('asks GitHub again at most every 15 minutes; an unchanged release gets a new check time', async () => {
+    const {store, clock, emu} = await built();
+    clock.advance(60_000);
+    const before = emu.counts.api;
+    expect(await store.checkRelease(key(NEW))).toBe(true);
+    // The release, the tag and its annotated tag object.
+    expect(emu.counts.api).toBe(before + 3);
+    expect((await refOf(store))?.checkedAt).toBe(clock.now());
+    clock.advance(QUARTER - 1);
+    expect(await store.checkRelease(key(NEW))).toBe(false);
+    expect(emu.counts.api).toBe(before + 3);
+    clock.advance(1);
+    expect(await store.checkRelease(key(NEW))).toBe(true);
+    // No download: a check reads the release and its tag only.
+    expect(emu.counts.download).toBe(1);
+  });
+
+  it('marks a release gone from GitHub withdrawn, also after a restart, and current once it is back', async () => {
+    const first = await built();
+    first.emu.removeRelease(VW_REPO_ID, vwAssets(NEW).tag);
+    first.clock.advance(QUARTER);
+    expect(await first.store.checkRelease(key(NEW))).toBe(true);
+    expect((await refOf(first.store))?.status).toBe('withdrawn');
+
+    const second = setup({
+      kv: first.kv,
+      db: first.db,
+      fake: first.fake,
+      emu: first.emu,
+      clock: first.clock,
+    });
+    expect((await refOf(second.store))?.status).toBe('withdrawn');
+    publishVw(first.emu, NEW, {publishedAt: PUBLISHED, updatedAt: UPLOADED});
+    expect(await second.store.checkRelease(key(NEW))).toBe(true);
+    expect(await refOf(second.store)).toMatchObject({
+      status: 'current',
+      checkedAt: first.clock.now(),
+    });
+  });
+
+  it('disputes a release whose file GitHub lists with another digest', async () => {
+    const {store, clock, emu, env} = await built();
+    publishVw(emu, NEW, {digest: 'f'.repeat(64)});
+    clock.advance(QUARTER);
+    expect(await store.checkRelease(key(NEW))).toBe(true);
+    expect(env.disputed).toEqual([[key(NEW), 'pin-changed']]);
+    expect(store.releaseState(key(NEW))).toMatchObject({k: 'disputed', reason: 'pin-changed'});
+    expect((await refOf(store))?.status).toBe('disputed');
+    // A disputed release is not asked about again.
+    clock.advance(QUARTER);
+    expect(await store.checkRelease(key(NEW))).toBe(false);
+  });
+
+  it('keeps the release as it is when GitHub cannot be asked', async () => {
+    const {store, clock, emu} = await built();
+    const ref = await refOf(store);
+    emu.rateLimit(Math.floor(clock.now() / 1000) + 600);
+    clock.advance(QUARTER);
+    expect(await store.checkRelease(key(NEW))).toBe(false);
+    expect(await refOf(store)).toEqual(ref);
+  });
+
+  it('never asks about a bundled core', async () => {
+    const {store, emu} = setup();
+    await store.ready();
+    expect(await store.checkRelease(key(BUNDLED))).toBe(false);
+    expect(emu.counts.api).toBe(0);
+  });
+});

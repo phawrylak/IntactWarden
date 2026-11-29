@@ -14,6 +14,7 @@
 import {checkVaultwardenCss} from '@intactwarden/core/style/serverStyle.ts';
 import {join, rankOf, stateRow} from '@intactwarden/core/verdict/states.ts';
 import {
+  DEFAULT_SETTINGS,
   r4Ms,
   SESSION_KEYS,
   SESSION_LIMITS,
@@ -40,6 +41,7 @@ import {
   type ItemRecord,
   type LoadedCore,
   type LocalPin,
+  type NewRelease,
   type Observation,
   type Origin,
   type OriginAlert,
@@ -50,6 +52,7 @@ import {
   type RequestId,
   type RequestObs,
   type SensorConfig,
+  type Settings,
   type TabStateRecord,
   type TaintClass,
   type TabStateSink,
@@ -65,6 +68,7 @@ import {bindDocument} from '../policy/bind.ts';
 import {classifyServerPath} from '../policy/classify.ts';
 import {decisionFor, evaluateSession, meetsAlert, offersProceedOnce} from '../policy/evaluate.ts';
 import {headerGuard} from '../policy/headerGuard.ts';
+import {newReleaseOf} from '../policy/newRelease.ts';
 import {taintSourceClass} from '../policy/taint.ts';
 import {decideUnknownBuild} from '../policy/unknownBuild.ts';
 import {classOfType} from '../policy/util.ts';
@@ -91,6 +95,8 @@ export interface EngineDeps {
   /** Origin alerts and the incident log, shared with the trust store (background/main.ts). */
   readonly alerts: AlertBook;
   readonly now: () => number;
+  /** The current settings (the waiting time for new releases); DEFAULT_SETTINGS when absent. */
+  readonly settings?: () => Settings;
   /** Defaults to platform/storage.ts over `ext`. */
   readonly session?: SessionStore;
   /** setTimeout replacement (tests). */
@@ -1746,6 +1752,32 @@ class EngineImpl implements EngineRuntime {
     }
   }
 
+  #settings(): Settings {
+    return this.#d.settings?.() ?? DEFAULT_SETTINGS;
+  }
+
+  /** Has the trust store check the release of `ref` again; re-evaluates its pages if it changed. */
+  async #checkRelease(ref: CoreRef): Promise<void> {
+    const changed = await this.#d.trust.checkRelease({
+      app: ref.app,
+      variant: ref.variant,
+      version: ref.version,
+    });
+    if (!changed) return;
+    for (const s of this.#sessions.live()) {
+      if (s.binding === null || s.app !== ref.app) continue;
+      const core = await this.#coreFor(s);
+      if (core === null || core.ref.version !== ref.version) continue;
+      // Reload the ref so its check time and status are the new ones.
+      const fresh = await this.#d.trust.getCoreBySha256(core.ref.sha256);
+      if (fresh !== null) {
+        this.#cores.set(fresh.ref.sha256, fresh);
+        this.#rt(s.doc).core = fresh;
+      }
+      await this.#evaluate(s);
+    }
+  }
+
   // -------------------------------------------------------------------------
   // Evaluation and publication
 
@@ -1763,7 +1795,12 @@ class EngineImpl implements EngineRuntime {
         ? (this.#rt(s.doc).core ?? this.#cores.get(s.binding.coreSha256) ?? null)
         : null;
     let ev: Evaluation;
+    let newRelease: NewRelease | null = null;
     try {
+      newRelease =
+        core === null
+          ? null
+          : newReleaseOf(core.ref, this.#settings().releaseWaitHours, this.#d.now());
       ev = evaluateSession({
         session: s,
         trust: this.#d.trust.snapshot(),
@@ -1774,6 +1811,7 @@ class EngineImpl implements EngineRuntime {
         rollback: s.binding?.rollback === true,
         // An origin no longer registered is PROTECTION_LOST anyway; the stricter rules apply.
         deploymentKind: po?.deployment.kind ?? 'cloud',
+        newRelease,
       });
     } catch (e) {
       // Building the input threw (R1): this catch is what still publishes PROTECTION_LOST.
@@ -1789,6 +1827,11 @@ class EngineImpl implements EngineRuntime {
         newRed: s.state !== 'PROTECTION_LOST',
       };
     }
+    // A new release, or one found withdrawn, is checked on GitHub again (the trust store asks at
+    // most every RELEASE_CHECK_INTERVAL_MS): a withdrawn release is then denied, and one found
+    // again is released.
+    if (core !== null && (newRelease !== null || core.ref.status === 'withdrawn'))
+      this.#track(this.#checkRelease(core.ref));
     s.state = ev.state;
     s.unverifiedCode = ev.unverifiedCode;
     s.reasons = ev.reasons.slice(0, SESSION_LIMITS.reasons);
@@ -2096,6 +2139,11 @@ class EngineImpl implements EngineRuntime {
     await this.#ready;
     // A tab of a server added while it was open loaded unobserved (R2), as at start-up.
     await this.#markOrphanTabs('untracked');
+    for (const s of this.#sessions.live()) await this.#evaluate(s);
+  }
+
+  async settingsChanged(): Promise<void> {
+    await this.#ready;
     for (const s of this.#sessions.live()) await this.#evaluate(s);
   }
 

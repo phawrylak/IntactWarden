@@ -62,7 +62,11 @@ export type Unsubscribe = () => void;
  * Status of a build as far as this browser knows: 'disputed' when GitHub now contradicts the local
  * pin of its release (policy/evaluate.ts votes DISPUTED `pin-changed`).
  */
-export type BuildStatus = 'current' | 'disputed';
+/**
+ * `withdrawn`: the release is no longer on GitHub (the check of a new release found its release or
+ * asset gone); the page is Build not verified until a later check finds it again.
+ */
+export type BuildStatus = 'current' | 'disputed' | 'withdrawn';
 
 /** A release of one app variant. */
 export interface ReleaseKey {
@@ -84,16 +88,29 @@ export interface Settings {
   readonly v: 1;
   /** Browser notification on every new red state (default on; needs the permission). */
   readonly notifications: boolean;
+  /**
+   * Hours a release stays New release (amber) after GitHub published it: 0 (the default) turns it
+   * off, at most RELEASE_WAIT_MAX_HOURS.
+   */
+  readonly releaseWaitHours: number;
 }
+
+/** The longest waiting time for new releases (Settings.releaseWaitHours). */
+export const RELEASE_WAIT_MAX_HOURS = 72;
+
+/** How often, at most, the trust store asks GitHub again about one new release (checkRelease). */
+export const RELEASE_CHECK_INTERVAL_MS = 15 * 60 * 1000;
 
 export const DEFAULT_SETTINGS: Settings = Object.freeze({
   v: 1,
   notifications: true,
+  releaseWaitHours: 0,
 }) as Settings;
 
 /** A partial update of Settings. */
 export interface SettingsPatch {
   readonly notifications?: boolean;
+  readonly releaseWaitHours?: number;
 }
 
 // ===========================================================================
@@ -210,6 +227,14 @@ export interface CoreRef {
   readonly source: CoreSource;
   readonly addedAt: EpochMs;
   readonly status: BuildStatus;
+  /**
+   * When GitHub published the release or last uploaded its asset, whichever is later, as GitHub
+   * listed it when this browser built the core or last checked the release. Absent for a bundled
+   * core and for one built before IntactWarden recorded it.
+   */
+  readonly releasedAt?: EpochMs;
+  /** When GitHub last listed the release unchanged: the core's deep verify, then each check. */
+  readonly checkedAt?: EpochMs;
 }
 
 /** A core ready for matching. */
@@ -461,6 +486,13 @@ export interface TrustStore {
   ensureRelease(request: EnsureReleaseRequest): Promise<EnsureReleaseOutcome>;
   onReleaseKnown(listener: (refs: readonly CoreRef[]) => void): Unsubscribe;
   onReleaseDisputed(listener: (key: ReleaseKey, reason: DisputeReason) => void): Unsubscribe;
+  /**
+   * Asks GitHub again whether a release built in this browser is still listed unchanged (the
+   * release, its asset and digest, its tag): at most once per RELEASE_CHECK_INTERVAL_MS per
+   * release. Unchanged: `checkedAt` is now. Gone: the cores of the release are `withdrawn`.
+   * Changed: the release is disputed (onReleaseDisputed). True when a core's ref changed.
+   */
+  checkRelease(key: ReleaseKey): Promise<boolean>;
   listCores(): Promise<readonly CoreRef[]>;
   listJobs(): Promise<readonly DeepVerifyJobView[]>;
   pins(): Promise<LocalPins>;
@@ -1214,6 +1246,8 @@ export interface Engine extends ObservationSink {
   releaseKnown(refs: readonly CoreRef[]): Promise<void>;
   releaseDisputed(key: ReleaseKey, reason: DisputeReason): Promise<void>;
   originsChanged(origins: ProtectedOrigins): Promise<void>;
+  /** The settings changed (the waiting time for new releases): every live document is evaluated. */
+  settingsChanged(): Promise<void>;
   tabState(tab: number): Promise<TabStateRecord | null>;
   details(tab: number): Promise<DetailsView | null>;
   blockedView(incidentId: string): Promise<BlockedView | null>;
@@ -1294,7 +1328,12 @@ export interface EvaluateInput {
   readonly rollback: boolean;
   /** The origin's deployment: the minimum version, the rollback rule and "Proceed once" follow it. */
   readonly deploymentKind: 'cloud' | 'self-hosted';
+  /** The bound release is within the user's waiting time for new releases (policy/newRelease.ts). */
+  readonly newRelease: NewRelease | null;
 }
+
+/** NEW_RELEASE's reasons: within the waiting time, or past it and not checked since. */
+export type NewRelease = 'recent' | 'unchecked';
 
 /** What happens to the session's document now. */
 export type DocumentAction = 'allow' | 'deny' | 'deny-with-retry';
