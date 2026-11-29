@@ -13,8 +13,12 @@
  * 3. `gh attestation verify` must show that the release workflow built both files from that tag
  *    and that commit.
  * 4. The zip's manifest.json must carry the tag's version and the add-on id of the tagged commit.
- * Then the zip is uploaded unchanged (listed channel), AMO's validation is awaited, and a version
- * is created from the upload with the source tarball attached. AMO's review follows.
+ * 5. The tagged commit has the version's release notes (English and Polish) and notes for AMO's
+ *    reviewer in store/amo/versions/<version>/ (store/amo/README.md).
+ * Then the zip is uploaded unchanged (listed channel), AMO's validation is awaited, a version is
+ * created from the upload with the source tarball and the notes for the reviewer attached, and
+ * its release notes are set. AMO's review follows. The listing itself (description, screenshots,
+ * privacy policy) changes once AMO has approved the version: tools/amo-listing.ts.
  *
  * Only node: built-ins, `yaml` and the project's own modules; Node >= 22.18 runs this file
  * directly (type stripping).
@@ -42,8 +46,9 @@ export const EXIT = Object.freeze({submitted: 0, refused: 1, usage: 2});
 
 export const USAGE = `usage: npm run publish:amo -- [--dry-run] v<major>.<minor>.<patch>
 
-Checks the GitHub release of the tag (tag signature, SHA256SUMS, build provenance, manifest) and,
-unless --dry-run, submits its zip and source tarball to AMO (listed channel).
+Checks the GitHub release of the tag (tag signature, SHA256SUMS, build provenance, manifest) and the
+version's notes in store/amo/versions/<version>/ at the tag and, unless --dry-run, submits its zip
+and source tarball to AMO (listed channel) with those notes.
 Run it in a clone that has the tag, with gh signed in and the release key in gpg.
 The AMO API key comes from WEB_EXT_API_KEY and WEB_EXT_API_SECRET, for example:
   bws run -- npm run publish:amo -- v1.0.0
@@ -69,7 +74,7 @@ export interface Deps {
   stderr(text: string): void;
 }
 
-/** A check failed; nothing was sent to AMO. */
+/** A check failed or AMO refused a request; the message says what was already sent. */
 export class Refusal extends Error {}
 
 const sha256 = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
@@ -106,6 +111,32 @@ async function releaseKeyFpr(deps: Deps, commit: string): Promise<string> {
     );
   }
   return fpr;
+}
+
+/** The version's notes on AMO: release notes for users, and notes for AMO's reviewer. */
+export interface VersionNotes {
+  readonly releaseNotes: {readonly 'en-US': string; readonly pl: string};
+  readonly reviewerNotes: string;
+}
+
+/** store/amo/versions/<version>/ at the tagged commit; every file must be there and non-empty. */
+async function readNotes(deps: Deps, commit: string, version: string): Promise<VersionNotes> {
+  const read = async (name: string): Promise<string> => {
+    const path = `store/amo/versions/${version}/${name}`;
+    const r = await deps.run('git', ['show', `${commit}:${path}`]);
+    if (r.code !== 0 || r.stdout.trim() === '')
+      throw new Refusal(`${path} is missing or empty at the tag`);
+    // AMO's limit for release notes (each language) and for the notes to the reviewer.
+    if (r.stdout.trim().length > 3000) throw new Refusal(`${path} is longer than 3000 characters`);
+    return r.stdout.trim();
+  };
+  return {
+    releaseNotes: {
+      'en-US': await read('release-notes.en-US.md'),
+      pl: await read('release-notes.pl.md'),
+    },
+    reviewerNotes: await read('reviewer-notes.txt'),
+  };
 }
 
 async function checkTag(deps: Deps, tag: string): Promise<{commit: string; addonId: string}> {
@@ -213,16 +244,29 @@ async function amo(
   deps: Deps,
   key: string,
   secret: string,
-  method: 'GET' | 'POST',
+  method: 'GET' | 'POST' | 'PATCH',
   path: string,
-  body?: FormData,
+  body?: FormData | Record<string, unknown>,
 ): Promise<Record<string, unknown>> {
-  const res = await deps.fetch(new URL(path, AMO_API), {
-    method,
-    headers: {Authorization: `JWT ${amoToken(key, secret, deps.now())}`},
-    ...(body === undefined ? {} : {body}),
-  });
-  const text = await res.text();
+  const json = body !== undefined && !(body instanceof FormData);
+  let res: Response;
+  let text: string;
+  // AMO limits changes to 3 a minute: wait as long as it asks, a few times, then give up.
+  for (let attempt = 1; ; attempt++) {
+    res = await deps.fetch(new URL(path, AMO_API), {
+      method,
+      headers: {
+        Authorization: `JWT ${amoToken(key, secret, deps.now())}`,
+        ...(json ? {'Content-Type': 'application/json'} : {}),
+      },
+      ...(body === undefined ? {} : {body: json ? JSON.stringify(body) : (body as FormData)}),
+    });
+    text = await res.text();
+    const wait = Number(res.headers.get('Retry-After') ?? '60') * 1000;
+    if (res.status !== 429 || attempt === 4 || !(wait <= 120_000)) break;
+    deps.stdout(`AMO asks to wait ${Math.ceil(wait / 1000)} s (its rate limit)\n`);
+    await deps.sleep(wait);
+  }
   if (!res.ok)
     throw new Refusal(`AMO answered ${res.status} to ${method} ${path}: ${text.slice(0, 500)}`);
   const data: unknown = JSON.parse(text);
@@ -230,7 +274,13 @@ async function amo(
   return data;
 }
 
-async function submit(deps: Deps, rel: Release, version: string, addonId: string): Promise<void> {
+async function submit(
+  deps: Deps,
+  rel: Release,
+  version: string,
+  addonId: string,
+  notes: VersionNotes,
+): Promise<void> {
   const key = deps.env['WEB_EXT_API_KEY']!;
   const secret = deps.env['WEB_EXT_API_SECRET']!;
   const up = new FormData();
@@ -254,9 +304,13 @@ async function submit(deps: Deps, rel: Release, version: string, addonId: string
   }
   if (upload['version'] !== version)
     throw new Refusal(`AMO read version ${String(upload['version'])}, not ${version}`);
+  // The notes for the reviewer (plain text) go with the version itself, so the reviewer has the
+  // build instructions whatever happens next. AMO takes the release notes (one text per language)
+  // only as JSON, so they follow in a second request.
   const create = new FormData();
   create.set('upload', uuid);
   create.set('source', new Blob([new Uint8Array(rel.source.bytes)]), rel.source.name);
+  create.set('approval_notes', notes.reviewerNotes);
   const created = await amo(
     deps,
     key,
@@ -265,9 +319,33 @@ async function submit(deps: Deps, rel: Release, version: string, addonId: string
     `addons/addon/${encodeURIComponent(addonId)}/versions/`,
     create,
   );
+  const id = created['id'];
+  if (typeof id !== 'number') throw new Refusal('AMO returned no id for the new version');
+  const reviewerNotesSet = created['approval_notes'] === notes.reviewerNotes;
   deps.stdout(
-    `submitted version ${String(created['version'])} (AMO id ${String(created['id'])}); AMO's review follows\n`,
+    `submitted version ${version} (AMO id ${id})${reviewerNotesSet ? ' with the notes for the reviewer' : ''}\n`,
   );
+  const missing = reviewerNotesSet
+    ? 'its release notes'
+    : 'its release notes and the notes for the reviewer';
+  try {
+    await amo(
+      deps,
+      key,
+      secret,
+      'PATCH',
+      `addons/addon/${encodeURIComponent(addonId)}/versions/${id}/`,
+      {
+        release_notes: notes.releaseNotes,
+        ...(reviewerNotesSet ? {} : {approval_notes: notes.reviewerNotes}),
+      },
+    );
+  } catch (e) {
+    throw new Refusal(
+      `${e instanceof Error ? e.message : String(e)}\nversion ${version} (AMO id ${id}) was submitted and is in AMO's review queue without ${missing}. Do not run publish:amo again: AMO refuses a second version ${version}. Set ${missing} from store/amo/versions/${version}/ on the page of version ${version} in AMO's Developer Hub.`,
+    );
+  }
+  deps.stdout(`set ${missing}; AMO's review follows\n`);
 }
 
 export async function main(argv: readonly string[], deps: Deps): Promise<number> {
@@ -301,15 +379,18 @@ export async function main(argv: readonly string[], deps: Deps): Promise<number>
   const temp = await deps.tempDir();
   try {
     const t = await checkTag(deps, tag);
+    const notes = await readNotes(deps, t.commit, version);
     const rel = await checkRelease(deps, temp.dir, tag, version, t);
-    deps.stdout(`${tag}: tag signature, SHA256SUMS, build provenance and manifest check out\n`);
+    deps.stdout(
+      `${tag}: tag signature, SHA256SUMS, build provenance, manifest and notes check out\n`,
+    );
     if (dryRun) {
       deps.stdout('dry run: nothing was sent to AMO\n');
       return EXIT.submitted;
     }
-    await submit(deps, rel, version, t.addonId);
+    await submit(deps, rel, version, t.addonId, notes);
     deps.stdout(
-      `once AMO has approved it, compare the store package: gh workflow run store-diff.yml --repo ${REPO}\n`,
+      `once AMO has approved it, update the listing (npm run amo:listing -- ${tag}) and compare the store package (gh workflow run store-diff.yml --repo ${REPO})\n`,
     );
     return EXIT.submitted;
   } catch (e) {

@@ -12,29 +12,44 @@ A release is one `MAJOR.MINOR.PATCH` version, one signed tag
 ## Release checklist
 
 1. **Prepare** the version in both files, a [CHANGELOG](../CHANGELOG.md) entry dated with the day of
-   the tag (the tag's source tarball includes it), complete English and Polish strings, and a
-   [privacy policy](privacy.md) that still lists every network request. Raise the minimum web vault
-   versions in `extension/src/policy/minimumVersion.ts` for that date: the Bitwarden cloud's to
-   the month three months before it, the self-hosted one to the month twelve months before
-   (release in 2026-11: `2026.8.0` and `2025.11.0`). `minimumVersion.test.ts` fails until they
-   match the newest dated CHANGELOG entry. The releases the tests run against (the Bitwarden and
-   Vaultwarden 2026.10.1 corpora in `fixtures/corpora`, which the end-to-end sites are built from)
-   must stay at or above the minimums: pin newer ones before a release would raise the cloud's past
-   them (a release dated 2027-02 or later); `minimumVersion.test.ts` checks the corpora.
+   the tag (the tag's source tarball includes it), complete English and Polish strings, a
+   [privacy policy](privacy.md) that still lists every network request, and the
+   [AMO listing](../store/amo/README.md): the version's release notes and notes for the reviewer in
+   `store/amo/versions/<version>/`, and any change to the listing (summary, description, developer
+   comments, screenshots and captions, AMO's copy of the privacy policy). A changed summary starts
+   AMO's content review. Raise the minimum web vault versions in
+   `extension/src/policy/minimumVersion.ts` for that date: the Bitwarden cloud's to the month three
+   months before it, the self-hosted one to the month twelve months before (release in 2026-11:
+   `2026.8.0` and `2025.11.0`). `minimumVersion.test.ts` fails until they match the newest dated
+   CHANGELOG entry. The releases the tests run against (the Bitwarden and Vaultwarden 2026.10.1
+   corpora in `fixtures/corpora`, which the end-to-end sites are built from) must stay at or above
+   the minimums: pin newer ones before a release would raise the cloud's past them (a release dated
+   2027-02 or later); `minimumVersion.test.ts` checks the corpora.
 2. **Merge** the pull request once `ci.yml` is green, then push the signed, annotated tag
    `v<version>` on `main`.
 3. **Build and attest** with `release-extension.yml`. Check `SHA256SUMS` and the provenance
    ([how](security.md#check-it-yourself)), then publish the draft as an immutable GitHub release.
 4. **Submit** from the maintainer's computer: `bws run -- npm run publish:amo -- v<version>`. It
-   checks the tag signature, `SHA256SUMS`, the provenance and the manifest, then uploads the attested
-   zip unchanged with the source tarball; `--dry-run` only checks. The first version was submitted on
-   AMO's website instead, with the listing text. publish-amo does not change the listing: if
-   `docs/privacy.md` changed, update the privacy policy on the AMO listing to match it once AMO has
-   approved the version.
-5. **Compare** once AMO has approved it: `gh workflow run store-diff.yml`, then smoke-test the live
-   listing on the current Firefox ESR and the latest release. The repository variable `AMO_LISTED`
-   gates manual runs too (the job is skipped while it is not `true`); it is set to `true` once AMO
-   serves 1.0.1, the first version whose files match the release zip byte for byte.
+   checks the tag signature, `SHA256SUMS`, the provenance, the manifest and the version's notes at the
+   tag, then uploads the attested zip unchanged, creates the version with the source tarball and the
+   notes for the reviewer, and sets its release notes; `--dry-run` only checks. If AMO refuses the
+   release notes, the version is already submitted: do not run publish-amo again (AMO refuses a
+   second version with the same number), but set the notes from `store/amo/versions/<version>/` on
+   the version's page in AMO's Developer Hub. The first version was submitted on AMO's website
+   instead, with the listing text.
+5. **Update the listing** once AMO has approved the version:
+   `bws run -- npm run amo:listing -- v<version>`. It reads `store/amo/` at the tag, refuses while
+   AMO serves another version, sets the summary, description, developer comments and privacy policy
+   that changed, uploads new or changed screenshots, deletes the ones no longer listed, fixes their
+   order and captions, and then reads the listing back to check it. It sends one change every 21 s;
+   AMO allows 10 an hour, so a larger update stops part way, never between an upload and its
+   caption, and running the same command again an hour later finishes it. `--dry-run` shows what
+   would change: with the key it is exact; without it, the Markdown texts are compared by their
+   words, so a change that only touches formatting is not shown.
+6. **Compare**: `gh workflow run store-diff.yml`, then smoke-test the live listing on the current
+   Firefox ESR and the latest release. The repository variable `AMO_LISTED` gates manual runs too
+   (the job is skipped while it is not `true`); it is set to `true` once AMO serves 1.0.1, the first
+   version whose files match the release zip byte for byte.
 
 ## CI
 

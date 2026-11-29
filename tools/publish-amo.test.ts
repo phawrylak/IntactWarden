@@ -31,15 +31,35 @@ interface Opts {
   readonly env?: Record<string, string>;
   readonly upload?: Record<string, unknown>;
   readonly versionsStatus?: number;
+  /** store/amo/versions/0.1.0/ files at the tag; a missing name is not there. */
+  readonly notes?: Record<string, string>;
+  /** AMO answers the first PATCH of the version with 429 and this Retry-After. */
+  readonly patchRetryAfter?: number;
+  /** AMO creates the version without the notes for the reviewer sent with it. */
+  readonly dropsApprovalNotes?: boolean;
 }
+
+const NOTES: Record<string, string> = {
+  'release-notes.en-US.md': 'Faster checks.\n',
+  'release-notes.pl.md': 'Szybsze sprawdzanie.\n',
+  'reviewer-notes.txt': 'Open https://vault.bitwarden.com/ to test.\n',
+};
 
 function world(o: Opts = {}) {
   const zip = o.zip ?? zipOf('0.1.0');
   const src = enc.encode('source tarball');
   const files = new Map<string, Uint8Array>();
   const runs: string[] = [];
-  const fetches: {method: string; url: string; auth: string; body: FormData | undefined}[] = [];
+  const fetches: {
+    method: string;
+    url: string;
+    auth: string;
+    body: FormData | undefined;
+    json?: unknown;
+  }[] = [];
   const out: string[] = [];
+  const sleeps: number[] = [];
+  let throttled = false;
   const ok = (stdout = ''): RunResult => ({code: 0, stdout, stderr: ''});
   const deps: Deps = {
     run: async (cmd, args) => {
@@ -50,6 +70,14 @@ function world(o: Opts = {}) {
       }
       if (cmd === 'git' && args[0] === 'show' && args[1]!.endsWith('manifest.json'))
         return ok(manifest('0.1.0'));
+      if (
+        cmd === 'git' &&
+        args[0] === 'show' &&
+        args[1]!.startsWith(`${COMMIT}:store/amo/versions/0.1.0/`)
+      ) {
+        const text = (o.notes ?? NOTES)[args[1]!.split('/').pop()!];
+        return text === undefined ? {code: 128, stdout: '', stderr: 'no such path'} : ok(text);
+      }
       if (cmd === 'git' && args[0] === 'verify-tag') {
         return {
           code: o.verifyCode ?? 0,
@@ -81,8 +109,13 @@ function world(o: Opts = {}) {
         url,
         auth: String((init.headers as Record<string, string>)['Authorization']),
         body: init.body as FormData | undefined,
+        json: typeof init.body === 'string' ? JSON.parse(init.body) : undefined,
       });
       const json = (status: number, data: unknown) => new Response(JSON.stringify(data), {status});
+      const headers = init.headers as Record<string, string>;
+      // Without the header, fetch sends a string body as text/plain, which AMO refuses.
+      if (method === 'PATCH' && headers['Content-Type'] !== 'application/json')
+        return json(415, {detail: 'Unsupported media type'});
       if (method === 'POST' && url.endsWith('/addons/upload/'))
         return json(201, {uuid: 'a'.repeat(32), processed: false});
       if (method === 'GET' && url.includes('/addons/upload/')) {
@@ -95,9 +128,19 @@ function world(o: Opts = {}) {
         });
       }
       if (method === 'POST' && url.endsWith('/versions/')) {
-        return o.versionsStatus
-          ? json(o.versionsStatus, {detail: 'no'})
-          : json(201, {id: 7, version: '0.1.0'});
+        if (o.versionsStatus) return json(o.versionsStatus, {detail: 'no'});
+        const notes = o.dropsApprovalNotes ? '' : (init.body as FormData).get('approval_notes');
+        return json(201, {id: 7, version: '0.1.0', approval_notes: notes ?? ''});
+      }
+      if (method === 'PATCH' && url.endsWith('/versions/7/')) {
+        if (o.patchRetryAfter !== undefined && !throttled) {
+          throttled = true;
+          return new Response('{"detail":"throttled"}', {
+            status: 429,
+            headers: {'Retry-After': String(o.patchRetryAfter)},
+          });
+        }
+        return json(200, {id: 7});
       }
       return json(404, {});
     }) as typeof fetch,
@@ -108,12 +151,12 @@ function world(o: Opts = {}) {
       if (b === undefined) throw new Error(`no ${path}`);
       return b;
     },
-    sleep: async () => undefined,
+    sleep: async ms => void sleeps.push(ms),
     now: () => 1_794_000_000_000,
     stdout: t => void out.push(t),
     stderr: t => void out.push(t),
   };
-  return {deps, runs, fetches, out: () => out.join('')};
+  return {deps, runs, fetches, sleeps, out: () => out.join('')};
 }
 
 describe('publish-amo', () => {
@@ -130,7 +173,7 @@ describe('publish-amo', () => {
     expect(w.out()).toContain('dry run: nothing was sent to AMO');
   });
 
-  it('uploads the attested zip unchanged, waits for validation, then creates the version with the source', async () => {
+  it('uploads the attested zip unchanged, waits for validation, creates the version with the source and sets its notes', async () => {
     const w = world();
     const zip = zipOf('0.1.0');
     expect(await main(['v0.1.0'], w.deps)).toBe(EXIT.submitted);
@@ -138,7 +181,17 @@ describe('publish-amo', () => {
       'POST https://addons.mozilla.org/api/v5/addons/upload/',
       `GET https://addons.mozilla.org/api/v5/addons/upload/${'a'.repeat(32)}/`,
       `POST https://addons.mozilla.org/api/v5/addons/addon/${encodeURIComponent(ID)}/versions/`,
+      `PATCH https://addons.mozilla.org/api/v5/addons/addon/${encodeURIComponent(ID)}/versions/7/`,
     ]);
+    // The notes come from the tagged commit, trimmed: those for the reviewer with the version,
+    // the release notes right after it.
+    expect(w.fetches[2]!.body!.get('approval_notes')).toBe(
+      'Open https://vault.bitwarden.com/ to test.',
+    );
+    expect(w.fetches[3]!.json).toEqual({
+      release_notes: {'en-US': 'Faster checks.', pl: 'Szybsze sprawdzanie.'},
+    });
+    expect(w.out()).toContain('npm run amo:listing -- v0.1.0');
     const upload = w.fetches[0]!.body!;
     expect(upload.get('channel')).toBe('listed');
     const sent = upload.get('upload') as File;
@@ -149,6 +202,34 @@ describe('publish-amo', () => {
     expect((create.get('source') as File).name).toBe('intactwarden-0.1.0-source.tar.gz');
     expect(w.out()).toContain('gh workflow run store-diff.yml');
     expect(w.out()).not.toContain('top-secret-value');
+  });
+
+  it('sets the notes for the reviewer with the release notes when AMO did not take them with the version', async () => {
+    const w = world({dropsApprovalNotes: true});
+    expect(await main(['v0.1.0'], w.deps)).toBe(EXIT.submitted);
+    expect(w.fetches[3]!.json).toEqual({
+      release_notes: {'en-US': 'Faster checks.', pl: 'Szybsze sprawdzanie.'},
+      approval_notes: 'Open https://vault.bitwarden.com/ to test.',
+    });
+  });
+
+  it('waits as long as AMO asks when it hits the rate limit, then goes on', async () => {
+    const w = world({patchRetryAfter: 21});
+    expect(await main(['v0.1.0'], w.deps)).toBe(EXIT.submitted);
+    expect(w.sleeps).toContain(21_000);
+    expect(w.fetches.filter(f => f.method === 'PATCH')).toHaveLength(2);
+  });
+
+  it('says that the version is submitted and how to finish when its release notes cannot be set', async () => {
+    const w = world({patchRetryAfter: 3600});
+    expect(await main(['v0.1.0'], w.deps)).toBe(EXIT.refused);
+    expect(w.sleeps).not.toContain(3_600_000);
+    expect(w.out()).toContain('AMO answered 429');
+    expect(w.out()).toContain(
+      "version 0.1.0 (AMO id 7) was submitted and is in AMO's review queue without its release notes",
+    );
+    expect(w.out()).toContain('Do not run publish:amo again');
+    expect(w.out()).toContain('store/amo/versions/0.1.0/');
   });
 
   it('signs each AMO request with a short-lived HS256 token', () => {
@@ -179,6 +260,8 @@ describe('publish-amo', () => {
     ['a failed provenance check', {attestCode: 1}],
     ['a zip of another version', {zip: zipOf('0.2.0')}],
     ['a zip of another add-on', {zip: zipOf('0.1.0', 'other@example.org')}],
+    ['a tag without Polish release notes', {notes: {...NOTES, 'release-notes.pl.md': undefined!}}],
+    ['a tag with empty notes for the reviewer', {notes: {...NOTES, 'reviewer-notes.txt': ' \n'}}],
   ])('refuses %s and sends nothing to AMO', async (_name, o) => {
     const w = world(o);
     expect(await main(['v0.1.0'], w.deps)).toBe(EXIT.refused);

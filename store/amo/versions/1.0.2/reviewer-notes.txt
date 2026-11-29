@@ -1,0 +1,13 @@
+IntactWarden 1.0.2 (1.0.1 was approved). Changes:
+- Calls webRequest.handlerBehaviorChanged to empty Firefox's in-memory caches when the extension starts in a browser session, when a site comes under protection and after a page the user let through once; at most 20 calls in 10 minutes, as Firefox allows.
+- Blocks web vault releases older than a minimum version and, on the Bitwarden cloud, builds older than the newest one seen there.
+- Records whether GitHub marks a release immutable (one more field read from the release metadata it already fetches).
+- A simpler popup; a hint on the blocked page for rebuilt Vaultwarden web vaults.
+- No new permissions and no new hosts. Full list: https://github.com/phawrylak/IntactWarden/blob/v1.0.2/CHANGELOG.md
+
+Unchanged: it holds vault responses with webRequest.filterResponseData, hashes them and passes them on only if each hash is in a manifest built in the browser from the vendor's GitHub release. The release is only hashed, never executed. No remote code, telemetry, server or third-party code.
+
+SOURCE: attached to this version and on the release of the signed tag v1.0.2: https://github.com/phawrylak/IntactWarden/releases/tag/v1.0.2
+Build (Node 22.18+): npm ci --ignore-scripts && npm run build:ext && npm run package:ext gives extension/dist/intactwarden-1.0.2-firefox.zip, byte-identical to the upload.
+
+TEST: open https://vault.bitwarden.com/ (no account needed). It shows New build while the release downloads (about 45 MB), then reloads with a green Verified icon.
