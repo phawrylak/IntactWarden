@@ -313,12 +313,18 @@ if (!ext.__iwE2eStarts) {
   // StreamFilter): the last few reasons, for a scenario that waits for it to stop.
   ext.on('background-script-reset-idle', (_, d) => {
     const r = ext.__iwE2eStarts.resets;
-    const path = d && d.path ? [].concat(d.path).join('.') : '';
-    r.push(String(d && d.reason) + (path ? ' ' + path : '') + ' @' + Math.round(ChromeUtils.now()));
+    const what = d && d.path ? [].concat(d.path).join('.') : (d && d.eventName) || '';
+    const pending = d && d.pendingListeners ? ' (' + d.pendingListeners + ' pending)' : '';
+    r.push({text: String(d && d.reason) + (what ? ' ' + what : '') + pending, at: ChromeUtils.now()});
     if (r.length > 12) r.shift();
   });
 }
-return {state: String(ext.backgroundState), starts: ext.__iwE2eStarts.n, resets: ext.__iwE2eStarts.resets.slice()};`;
+const now = ChromeUtils.now();
+return {
+  state: String(ext.backgroundState),
+  starts: ext.__iwE2eStarts.n,
+  resets: ext.__iwE2eStarts.resets.map(r => r.text + ' ' + Math.round(now - r.at) + ' ms ago'),
+};`;
 
 /**
  * Runs in the chrome context: stops the running event page as Firefox's own tests do, whatever

@@ -33,14 +33,14 @@ A release is one `MAJOR.MINOR.PATCH` version, one signed tag
    (without the paragraph that links to that GitHub release) and how to check its files. There is
    no draft to review first, so the notes must be final at the tag. Check `SHA256SUMS` and the
    provenance of the published files ([how](security.md#check-it-yourself)).
-4. **Submit to AMO**: the workflow's `amo` job then runs `npm run publish:amo -- v<version>` with
+4. **Submit to AMO**: the workflow's `amo` job then runs `tools/publish-amo.ts v<version>` with
    the AMO API key of the `amo` environment (if that environment requires a reviewer, the job
    waits for the maintainer's approval in the run). It checks the tag signature, `SHA256SUMS`, the
    provenance, the manifest and the version's notes at the tag, then uploads the attested zip
    unchanged, creates the version with the source tarball and the notes for the reviewer, and sets
    its release notes. If the job fails before AMO has the version, run the failed job again, or
-   run the same command on the maintainer's computer (`bws run -- npm run publish:amo --
-   v<version>`; `--dry-run` only checks). If AMO refuses the release notes, the version is already
+   run it on the maintainer's computer (`bws run -- npm run publish:amo -- v<version>`;
+   `--dry-run` only checks). If AMO refuses the release notes, the version is already
    submitted: do not run publish-amo again (AMO refuses a second version with the same number), but
    set the notes from `store/amo/versions/<version>/` on the version's page in AMO's Developer Hub.
    The first version was submitted on AMO's website instead, with the listing text.

@@ -258,7 +258,8 @@ jobs:
   amo:
     needs: publish
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # publish-amo's longest wait: AMO's validation (10 min) and its rate limits (2 min per retry).
+    timeout-minutes: 40
     environment: amo
     permissions:
       contents: read
@@ -283,4 +284,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           WEB_EXT_API_KEY: ${{ secrets.AMO_API_KEY }}
           WEB_EXT_API_SECRET: ${{ secrets.AMO_API_SECRET }}
-        run: npm run publish:amo -- "$GITHUB_REF_NAME"
+        # node itself, not npm run, which puts node_modules/.bin first on PATH.
+        run: node tools/publish-amo.ts "$GITHUB_REF_NAME"

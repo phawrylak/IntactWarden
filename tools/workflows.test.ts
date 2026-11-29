@@ -57,8 +57,21 @@ const AMO_SUBMIT = {
     WEB_EXT_API_KEY: '${{ secrets.AMO_API_KEY }}',
     WEB_EXT_API_SECRET: '${{ secrets.AMO_API_SECRET }}',
   },
-  run: 'npm run publish:amo -- "$GITHUB_REF_NAME"',
+  // node itself, not npm run: npm puts node_modules/.bin first on PATH, where a dependency's
+  // command could stand in for node, git, gh or gpg.
+  run: 'node tools/publish-amo.ts "$GITHUB_REF_NAME"',
 };
+
+/** Where a parsed value (key or string) mentions secrets, as `jobs.amo.steps[5].env.X`. */
+function secretRefs(value: unknown, at = ''): string[] {
+  if (typeof value === 'string') return /\bsecrets\b/i.test(value) ? [at] : [];
+  if (Array.isArray(value)) return value.flatMap((v, i) => secretRefs(v, `${at}[${i}]`));
+  if (value === null || typeof value !== 'object') return [];
+  return Object.entries(value).flatMap(([k, v]) => [
+    ...(/\bsecrets\b/i.test(k) ? [`${at}.${k}`] : []),
+    ...secretRefs(v, at === '' ? k : `${at}.${k}`),
+  ]);
+}
 
 /** The key's import, as in the build job's tag step. */
 const KEY_IMPORT =
@@ -153,8 +166,8 @@ function checkRelease(jobs: Record<string, Job>): void {
 
 /** Throws on the first broken rule. */
 function check(file: string, source: string): void {
-  // YAML 1.2; a duplicate key, a second document or a syntax error throws.
-  const workflow = parse(source, {merge: false});
+  // YAML 1.2; a duplicate key, a second document, an alias or a syntax error throws.
+  const workflow = parse(source, {merge: false, maxAliasCount: 0});
   expect(workflow.permissions, `${file}: top-level permissions`).toEqual({});
   expect(workflow.on, `${file}: triggers`).toEqual(TRIGGERS[file]);
   // No secret is referenced but the AMO API key of the release's amo job (checked there); the
@@ -166,6 +179,12 @@ function check(file: string, source: string): void {
     }
   }
   expect(rest, `${file}: secrets`).not.toMatch(/\bsecrets\b/i);
+  // The same on the parsed values, which an escape such as \x65 in a quoted string can hide.
+  const submit =
+    file === 'release-extension.yml' ? `jobs.amo.steps[${workflow.jobs.amo.steps.length - 1}]` : '';
+  expect(secretRefs(workflow), `${file}: secrets (parsed)`).toEqual(
+    submit === '' ? [] : [`${submit}.env.WEB_EXT_API_KEY`, `${submit}.env.WEB_EXT_API_SECRET`],
+  );
   // No npm configuration through the environment (npm_config_ignore_scripts=false and the like).
   expect(source, `${file}: npm_config`).not.toMatch(/npm_config_/i);
   if (file !== 'ci.yml') {
@@ -314,7 +333,7 @@ describe('the workflows', () => {
       '      contents: write\n      attestations: read\n',
     ],
     ['release-extension.yml', 'secrets.AMO_API_SECRET', 'secrets.OTHER_SECRET'],
-    ['release-extension.yml', 'run: npm run publish:amo -- "$GITHUB_REF_NAME"', 'run: env'],
+    ['release-extension.yml', 'run: node tools/publish-amo.ts "$GITHUB_REF_NAME"', 'run: env'],
     [
       'release-extension.yml',
       'run: npm ci --ignore-scripts\n      - name: Import the release key\n',
@@ -325,8 +344,22 @@ describe('the workflows', () => {
       '      - name: Import the release key\n        run: |\n          curl -fsS "https://keys.openpgp.org/vks/v1/by-fingerprint/$RELEASE_KEY_FPR" |\n            gpg --batch --import\n',
       '      - name: Import the release key\n        run: gpg --batch --import key.asc\n',
     ],
+    [
+      'release-extension.yml',
+      'run: npm ci --ignore-scripts\n      - name: Import the release key\n',
+      'run: npm ci --ignore-scripts\n        env:\n          K: "${{ s\\x65crets.AMO_API_KEY }}"\n      - name: Import the release key\n',
+    ],
+    ['release-extension.yml', 'run: node tools/publish-amo.ts', 'run: npm run publish:amo --'],
   ])('%s: replacing %j with %j is refused', (file, from, to) => {
     expect(read(file)).toContain(from);
     expect(() => check(file, read(file).replace(from, to))).toThrow();
+  });
+
+  it('refuses the AMO key handed to the whole amo job through a YAML alias', () => {
+    const source = read('release-extension.yml');
+    const from = '        env:\n          GH_TOKEN: ${{ github.token }}\n          WEB_EXT_API_KEY';
+    expect(source).toContain(from);
+    const aliased = `${source.replace(from, from.replace('env:', 'env: &amo'))}    env: *amo\n`;
+    expect(() => check('release-extension.yml', aliased)).toThrow(/Alias/);
   });
 });

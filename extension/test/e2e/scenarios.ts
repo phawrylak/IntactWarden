@@ -3466,6 +3466,7 @@ export const SCENARIOS: readonly Scenario[] = [
         30_000,
       ).catch(async () => {
         const running = await d.background();
+        if (running.state === 'stopped') return running;
         const reasons = running.resets.join(', ') || 'none';
         how = `still ${running.state} after 30 s, stopped with terminateBackground; Firefox's latest reasons to keep it: ${reasons}`;
         await d.stopBackground();
