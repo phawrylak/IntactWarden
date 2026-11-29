@@ -6,6 +6,7 @@
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 import {LATTICE, rankOf} from '@intactwarden/core/verdict/states.ts';
 import {coverageView, popupView} from '../../src/ui/popup/model.ts';
+import {formatDate} from '../../src/ui/shared/format.ts';
 import {
   actionTitle,
   reasonText,
@@ -374,6 +375,20 @@ describe('popupView', () => {
       'Fonts 2/2',
     ]);
     expect(c.others).toBe('Unverifiable: 1 · Third-party: 2 (Stripe, unknown-id)');
+  });
+
+  it('shows when GitHub published the release next to its version, when it is known', () => {
+    const released = Date.UTC(2026, 10, 20, 10, 0);
+    const record = tabRecord({
+      top: topDoc({binding: {...topDoc().binding!, releasedAt: released}}),
+    });
+    expect(popupView(record, EXT_VERSION).context?.text).toBe(
+      `Bitwarden cloud (US) · 2026.10.1, released ${formatDate(released)}`,
+    );
+    useLang('pl');
+    expect(popupView(record, EXT_VERSION).context?.text).toBe(
+      `Chmura Bitwarden (USA) · 2026.10.1, wydana ${formatDate(released)}`,
+    );
   });
 
   it('renders in Polish', () => {

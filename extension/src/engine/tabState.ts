@@ -66,6 +66,7 @@ function bindingView(s: SessionRec, core: LoadedCore | null): BindingView | null
     commit: src?.commit ?? '',
     artifactSha256: core?.core.artifact.sha256 ?? null,
     retroAt: b.retro ? b.boundAt : null,
+    releasedAt: core?.ref.releasedAt ?? null,
   };
 }
 

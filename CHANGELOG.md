@@ -40,8 +40,6 @@ All notable changes to this project are documented here. The project follows
   IntactWarden asks GitHub again, at most every 15 minutes per release, whether the release is
   still there unchanged: a release that is gone is Build not verified, one whose file or tag
   changed is Disputed. Once the time has passed, the release turns green after one more check.
-- **Manifests are kept**: the code that builds manifests did not change, so this update keeps the
-  manifests built by 1.0.1 and downloads no release again.
 - **A simpler popup**: clicking the icon shows the state's shield, a sentence, the site, the
   release it runs and what to do; in most states it fits Firefox's popup without scrolling.
   **Details** shows where the code comes from, what was checked (one tile per kind of file) and
@@ -49,6 +47,10 @@ All notable changes to this project are documented here. The project follows
   The payment-script consent has its own view. Alerts and Settings are the bell and the gear at the
   top.
 
+- **The release date in the popup**: next to the version, the popup shows when GitHub published
+  the release, for releases this browser checks from this version on.
+- **Manifests are kept**: the code that builds manifests did not change, so this update keeps the
+  manifests built by 1.0.1 and downloads no release again.
 ## 1.0.1 (2026-11-28)
 
 - **Two GitHub permissions instead of four**: release files are downloaded through the GitHub API

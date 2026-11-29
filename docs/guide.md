@@ -46,13 +46,13 @@ checked without an update, but fixes to IntactWarden reach you only when you ins
 | Dark shield with a keyhole | **Not protected**: IntactWarden does not protect this site, or the tab shows a [blocked page](#when-a-page-is-blocked) |
 
 A red number on the icon counts open [alerts](#alerts-and-recovery). Clicking the icon opens the
-popup: the state, the site, the release it runs and what to do, such as **Recovery checklist**. Its
-**Details** button shows where the code comes from (release, commit, release file hash), what was
-checked and what is not; the bell opens **Alerts and incidents** and the gear opens Settings. From
-the popup's details, **All files and headers** opens the Details page, which lists every file with
-its expected and observed hash, and marks the GitHub release as an immutable release when GitHub
-says its files and tag can no longer change; **Copy redacted report** copies that list without the
-part of each address after `?` or `#`.
+popup: the state, the site, the release it runs (with the date GitHub published it) and what to
+do, such as **Recovery checklist**. Its **Details** button shows where the code comes from
+(release, commit, release file hash), what was checked and what is not; the bell opens **Alerts and
+incidents** and the gear opens Settings. From the popup's details, **All files and headers** opens
+the Details page, which lists every file with its expected and observed hash, and marks the GitHub
+release as an immutable release when GitHub says its files and tag can no longer change; **Copy
+redacted report** copies that list without the part of each address after `?` or `#`.
 
 ### Amber: not proven
 

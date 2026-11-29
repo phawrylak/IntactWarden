@@ -1260,6 +1260,18 @@
       }
     }
   },
+  "popup_version_released": {
+    "message": "$VERSION$, released $DATE$",
+    "description": "Placeholders: $VERSION$, $DATE$.",
+    "placeholders": {
+      "version": {
+        "content": "$1"
+      },
+      "date": {
+        "content": "$2"
+      }
+    }
+  },
   "reason_BUILD_UNVERIFIED__image_only_release": {
     "message": "The release was published only as a container image."
   },

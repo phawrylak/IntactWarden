@@ -1217,6 +1217,18 @@
       }
     }
   },
+  "popup_version_released": {
+    "message": "$VERSION$, wydana $DATE$",
+    "description": "Placeholders: $VERSION$, $DATE$.",
+    "placeholders": {
+      "version": {
+        "content": "$1"
+      },
+      "date": {
+        "content": "$2"
+      }
+    }
+  },
   "reason_BUILD_UNVERIFIED__image_only_release": {
     "message": "Wydanie opublikowano wyłącznie jako obraz kontenera."
   },

@@ -1109,6 +1109,8 @@ export interface BindingView {
   readonly commit: string;
   readonly artifactSha256: Sha256Hex | null;
   readonly retroAt: EpochMs | null;
+  /** When GitHub published the release (CoreRef.releasedAt), when this browser recorded it. */
+  readonly releasedAt: EpochMs | null;
 }
 
 export interface DocSummary {

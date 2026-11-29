@@ -15,6 +15,7 @@ import {tn} from '../../i18n/plural.ts';
 import {t} from '../../i18n/t.ts';
 import {
   commitUrl,
+  formatDate,
   formatDateTime,
   formatTime,
   isVersion,
@@ -50,7 +51,10 @@ export interface LinkView {
 export interface ProvenanceView {
   readonly app: string;
   readonly deployment: string | null;
-  /** "2026.10.1", or "2026.11.0 (server-asserted)" when no build is bound. */
+  /**
+   * "2026.10.1, released 20 Nov 2026" (the date when it is known), or "2026.11.0
+   * (server-asserted)" when no build is bound.
+   */
   readonly version: string | null;
   readonly release: LinkView | null;
   /** The same release by its tag alone ("web-v2026.10.1"), the full name as a tooltip. */
@@ -189,7 +193,10 @@ function provenance(record: TabStateRecord, extVersion: string): ProvenanceView 
   let releaseTag: LinkView | null = null;
   let source: string | null = null;
   if (b !== null) {
-    version = b.version;
+    version =
+      b.releasedAt === null
+        ? b.version
+        : t('popup_version_released', [b.version, formatDate(b.releasedAt)]);
     const name = releaseName(b.repo, b.tag);
     if (name) {
       release = {text: name, href: releaseUrl(b.repo, b.tag)};
