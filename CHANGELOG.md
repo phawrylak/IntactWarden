@@ -3,7 +3,7 @@
 All notable changes to this project are documented here. The project follows
 [Semantic Versioning](https://semver.org/) from the first release on.
 
-## 1.0.2 (not published yet)
+## 1.0.2 (2026-11-29)
 
 - **Firefox's in-memory caches are emptied**: Firefox can reuse a stylesheet, and in Nightly also a
   script, from memory without any request IntactWarden could hold. IntactWarden serves the code it
@@ -49,7 +49,6 @@ All notable changes to this project are documented here. The project follows
   what is not checked, with a way back; **All files and headers** opens the Details page as before.
   The payment-script consent has its own view. Alerts and Settings are the bell and the gear at the
   top.
-
 - **The release date in the popup**: next to the version, the popup shows when GitHub published
   the release, for releases this browser checks from this version on.
 - **Payment scripts**: the consent before a payment script now first recommends account credit
@@ -57,6 +56,7 @@ All notable changes to this project are documented here. The project follows
   scripts**, removes the way to allow them.
 - **Manifests are kept**: the code that builds manifests did not change, so this update keeps the
   manifests built by 1.0.1 and downloads no release again.
+
 ## 1.0.1 (2026-11-28)
 
 - **Two GitHub permissions instead of four**: release files are downloaded through the GitHub API

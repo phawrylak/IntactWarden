@@ -1,6 +1,6 @@
 **IntactWarden privacy policy**
 
-Effective date: 2026-11-28. Applies to IntactWarden 1.0.1 and later. The same policy, kept up to date with each release: https://github.com/phawrylak/IntactWarden/blob/main/docs/privacy.md
+Effective date: 2026-11-29. Applies to IntactWarden 1.0.2 and later. The same policy, kept up to date with each release: https://github.com/phawrylak/IntactWarden/blob/main/docs/privacy.md
 
 **In short**
 
@@ -14,7 +14,7 @@ These are the only requests IntactWarden makes itself. None carries cookies or c
 
 - **A protected site** (vault.bitwarden.com, vault.bitwarden.eu, a server you added): its version file (/version.json, or /vw-version.json on Vaultwarden), only to choose which release to check. When: the site runs a build IntactWarden does not have; at most once a minute per site while IntactWarden's background page stays loaded.
 - **A server you add:** api/config at the address you typed, to tell Bitwarden from Vaultwarden. When: once, when you add it.
-- **GitHub** (api.github.com, release-assets.githubusercontent.com, raw.githubusercontent.com): deep verify, that is the release's metadata and file digest, the commit of its tag, the release file (about 40–50 MB) and, for the Bitwarden cloud, three configuration files at that commit. When: a site runs a release IntactWarden does not have, and when you choose Retry on a page blocked as Build not verified (how to refuse: "Your choices" below).
+- **GitHub** (api.github.com, release-assets.githubusercontent.com, raw.githubusercontent.com): deep verify, that is the release's metadata and file digest, the commit of its tag, the release file (about 40–60 MB) and, for the Bitwarden cloud, three configuration files at that commit. When: a site runs a release IntactWarden does not have, and when you choose Retry on a page blocked as Build not verified (how to refuse: "Your choices" below). If you set a waiting time for new releases, also the release's metadata and the commit of its tag again, when a page of a release within that time loads (at most every 15 minutes per release) and once after it.
 
 Nothing is requested on a schedule or at start-up. After a temporary failure IntactWarden retries only while a page that needs the release is open, or when it is loaded again. GitHub requests carry no site address and are the same for every cloud user of a release, in both regions, and for every self-hoster of it, but GitHub sees your network address and which release you need; its privacy statement applies. On requests to raw.githubusercontent.com Firefox adds an Origin header with the extension's random moz-extension:// address: it names no site, but links those requests to one installation.
 
@@ -23,12 +23,13 @@ Nothing is requested on a schedule or at start-up. After a temporary failure Int
 - Settings, and the servers you added (address, vault path, app, date added): until you change or remove them.
 - Alerts per site (state, time): until you acknowledge one; it is then kept, closed, until a new alert for that site replaces it.
 - The incident log (what happened, site and path, time, hashes of the file involved): 90 days (older entries are hidden, and deleted when the next entry is written), at most the newest 200 entries plus any an open alert points to.
-- The newest build seen per site; the file digests GitHub listed the first time this browser saw a release; failed and disputed releases: until you remove IntactWarden.
+- The newest build seen per site; the file digests GitHub listed, and whether it marked the release immutable, the first time this browser saw a release; when GitHub published each release built in this browser, when it was last checked and whether it was found withdrawn; failed and disputed releases: until you remove IntactWarden.
+- The releases you chose to open within the waiting time for new releases (app, version, time; no site address): 30 days (older entries are deleted when the next one is stored).
 - Manifests (expected hashes) built in your browser: until you remove IntactWarden, or an update changes the code that builds them.
 - The last 50 deep verifications, and when GitHub's request limit ends: replaced by newer entries.
 - The state of open tabs and pages: in memory; cleared when Firefox closes.
 
-Every address IntactWarden stores, logs or shows is cut to the site and path (no query string, fragment, user name or password). In private windows, alerts and incidents stay in memory until the last private window closes, and no newest build is recorded. A release first met there is deep verified and stored like any other: its manifest, its digests and an entry in the list of deep verifications (app, version, cloud region or self-hosted, time; no site address).
+Every address IntactWarden stores, logs or shows is cut to the site and path (no query string, fragment, user name or password). In private windows, alerts, incidents and releases opened within the waiting time stay in memory until the last private window closes, and no newest build is recorded. A release first met there is deep verified and stored like any other: its manifest, its digests and an entry in the list of deep verifications (app, version, cloud region or self-hosted, time; no site address).
 
 **Permissions**
 
@@ -44,4 +45,5 @@ IntactWarden needs access to vault.bitwarden.com, vault.bitwarden.eu, api.github
 
 Questions: open an issue at https://github.com/phawrylak/IntactWarden/issues. Security problems: report them privately as https://github.com/phawrylak/IntactWarden/security/policy describes. Every endpoint is listed here before a version that contacts it is released, and changes to this policy are listed here with the date they take effect.
 
+- 2026-11-29, version 1.0.2: if you set a waiting time for new releases, IntactWarden asks GitHub again about a new release while it is held, stores when GitHub published each release built in your browser and when it last checked it, and stores for 30 days the releases you chose to open within that time. It also stores whether GitHub marked a release immutable the first time this browser saw it. A release download is given as about 40–60 MB (a Vaultwarden release is about 42 MB, a Bitwarden one up to about 56 MB).
 - 2026-11-28, version 1.0.1: release files are downloaded through api.github.com, so github.com and objects.githubusercontent.com are no longer contacted. IntactWarden needs access to two GitHub hosts instead of four: api.github.com and release-assets.githubusercontent.com. Firefox now adds the Origin header to requests to raw.githubusercontent.com instead of api.github.com.

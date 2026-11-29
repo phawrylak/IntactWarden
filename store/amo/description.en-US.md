@@ -12,8 +12,9 @@ End-to-end encryption in a web app is only as trustworthy as the JavaScript the 
 **How it works**
 
 - Firefox lets IntactWarden hold every page and code file of a protected site (HTML, scripts, styles, WASM, fonts) before any byte reaches the page. A file is released only if its hash is in the list of expected hashes for the page's build. API responses, which carry your vault data, are neither held nor read.
-- The expected hashes are built in your browser from the GitHub release. On the first visit to a vault, and the first after each vault release, your browser downloads the release from GitHub (about 40–50 MB) and the page shows New build until it is checked.
-- Different code is blocked, with no override other than disabling the add-on. A build that no release explains is blocked too, with "Proceed once". Payment scripts (Stripe, Braintree, PayPal) need your consent for one page load.
+- The expected hashes are built in your browser from the GitHub release. On the first visit to a vault, and the first after each vault release, your browser downloads the release from GitHub (about 40–60 MB) and the page shows New build until it is checked.
+- Different code is blocked, with no override other than disabling the add-on. A build that no release explains, or a release too old for this version of IntactWarden, is blocked too; on your own server, "Proceed once" lets one page load through. Payment scripts (Stripe, Braintree, PayPal) need your consent for one page load, and a setting refuses them for good.
+- Optionally, a release published less than a set number of hours ago waits behind a page that says it is new, so you can wait before you unlock your vault: a harmful release is sometimes withdrawn within hours.
 - The toolbar icon shows each tab's state: green (Verified), amber (not proven), red (evidence of an attack, or a page that could not be checked). Pin it to the toolbar: a page can fake anything it draws, so IntactWarden never shows "verified" inside one.
 
 **What it does not do**

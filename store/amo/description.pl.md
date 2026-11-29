@@ -12,8 +12,9 @@ Szyfrowanie end-to-end w aplikacji internetowej jest warte tyle, ile kod JavaScr
 **Jak działa**
 
 - Firefox pozwala IntactWarden wstrzymać każdą stronę i każdy plik z kodem chronionej witryny (HTML, skrypty, style, WASM, czcionki), zanim choć jeden bajt trafi do strony. Plik zostaje przepuszczony tylko wtedy, gdy jego skrót jest na liście oczekiwanych skrótów dla kompilacji tej strony. Odpowiedzi API, w których są dane Twojego sejfu, nie są ani wstrzymywane, ani czytane.
-- Oczekiwane skróty powstają w Twojej przeglądarce z wydania na GitHubie. Przy pierwszej wizycie w sejfie i pierwszej po każdym jego nowym wydaniu przeglądarka pobiera wydanie z GitHuba (ok. 40–50 MB), a do czasu sprawdzenia strona pokazuje stan Nowa kompilacja.
-- Inny kod jest blokowany; jedynym obejściem jest wyłączenie dodatku. Kompilacja, której nie wyjaśnia żadne wydanie, też jest blokowana, ale z opcją „Kontynuuj jednorazowo”. Skrypty płatności (Stripe, Braintree, PayPal) wymagają Twojej zgody na jedno wczytanie strony.
+- Oczekiwane skróty powstają w Twojej przeglądarce z wydania na GitHubie. Przy pierwszej wizycie w sejfie i pierwszej po każdym jego nowym wydaniu przeglądarka pobiera wydanie z GitHuba (ok. 40–60 MB), a do czasu sprawdzenia strona pokazuje stan Nowa kompilacja.
+- Inny kod jest blokowany; jedynym obejściem jest wyłączenie dodatku. Kompilacja, której nie wyjaśnia żadne wydanie, albo wydanie zbyt stare dla tej wersji IntactWarden też jest blokowane; na Twoim własnym serwerze „Kontynuuj jednorazowo” przepuszcza jedno wczytanie strony. Skrypty płatności (Stripe, Braintree, PayPal) wymagają Twojej zgody na jedno wczytanie strony, a jedno z ustawień odrzuca je na stałe.
+- Opcjonalnie wydanie opublikowane mniej niż ustaloną liczbę godzin temu czeka za stroną z informacją, że jest nowe, żeby można było poczekać z odblokowaniem sejfu: szkodliwe wydanie jest czasem wycofywane w ciągu kilku godzin.
 - Ikona na pasku narzędzi pokazuje stan każdej karty: zielony (Zweryfikowano), bursztynowy (nie udowodniono), czerwony (dowód ataku albo strona, której nie dało się sprawdzić). Przypnij ją do paska: strona może podrobić wszystko, co sama rysuje, więc IntactWarden nigdy nie pokazuje „zweryfikowano” wewnątrz strony.
 
 **Czego nie robi**
