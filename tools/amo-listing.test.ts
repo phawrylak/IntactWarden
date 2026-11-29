@@ -441,7 +441,7 @@ describe('amo-listing', () => {
   it('stops on a long rate-limit wait and says that running it again finishes the job', async () => {
     const w = amoWorld({throttle: {times: 1, retryAfter: 3600}});
     expect(await main(['v1.2.3'], w.deps(files({'store/amo/summary.pl.txt': 'Inny.\n'})))).toBe(
-      EXIT.refused,
+      EXIT.later,
     );
     expect(w.sleeps).toEqual([]);
     expect(w.out()).toContain('run the same command again later');
@@ -475,7 +475,7 @@ describe('amo-listing', () => {
         [1, 2, 3, 4, 5].map(n => [`store/amo/screenshots/${n}.png`, shot(60 + n)]),
       ),
     });
-    expect(await main(['v1.2.3'], w.deps(repo))).toBe(EXIT.refused);
+    expect(await main(['v1.2.3'], w.deps(repo))).toBe(EXIT.later);
     expect(w.out()).toContain('13 change(s) to send');
     expect(w.out()).toContain('AMO allows 10 changes an hour: this run stops part way');
     expect(w.out()).toContain('run the same command again in an hour');

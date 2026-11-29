@@ -1130,7 +1130,10 @@ describe('trust store: checks of new releases', () => {
     first.emu.removeRelease(VW_REPO_ID, vwAssets(NEW).tag);
     first.clock.advance(QUARTER);
     expect(await first.store.checkRelease(key(NEW))).toBe(true);
-    expect((await refOf(first.store))?.status).toBe('withdrawn');
+    expect(await refOf(first.store)).toMatchObject({
+      status: 'withdrawn',
+      checkedAt: first.clock.now(),
+    });
 
     const second = setup({
       kv: first.kv,
@@ -1141,6 +1144,13 @@ describe('trust store: checks of new releases', () => {
     });
     expect((await refOf(second.store))?.status).toBe('withdrawn');
     publishVw(first.emu, NEW, {publishedAt: PUBLISHED, updatedAt: UPLOADED});
+    // A new instance of the store asks no sooner than 15 minutes after the check that found the
+    // release gone.
+    const before = first.emu.counts.api;
+    first.clock.advance(QUARTER - 1);
+    expect(await second.store.checkRelease(key(NEW))).toBe(false);
+    expect(first.emu.counts.api).toBe(before);
+    first.clock.advance(1);
     expect(await second.store.checkRelease(key(NEW))).toBe(true);
     expect(await refOf(second.store)).toMatchObject({
       status: 'current',

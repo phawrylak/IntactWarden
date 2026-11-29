@@ -4,10 +4,12 @@ Everything addons.mozilla.org shows about IntactWarden, kept with the code so th
 pull requests and ships with the release it describes. Two tools send it
 ([release process](../../docs/release.md)), both from the files at a release tag:
 
-- `npm run publish:amo -- v<version>` submits the version with its notes from `versions/<version>/`.
+- `npm run publish:amo -- v<version>` submits the version with its notes from `versions/<version>/`;
+  the release workflow runs it once the GitHub release is published.
 - `npm run amo:listing -- v<version>` brings the listing in line with the other files, once AMO has
   approved that version: the listing is shown to everyone at once and belongs to no version, so it
-  must not describe a version AMO does not serve yet.
+  must not describe a version AMO does not serve yet. The workflow `amo-listing.yml`, run by hand
+  from the tag, does the same on GitHub.
 
 | File | AMO field |
 |---|---|

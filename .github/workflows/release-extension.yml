@@ -16,7 +16,12 @@
 #   for the zip and the source tarball (actions/attest-build-provenance).
 # - publish (`contents: write`): publishes the GitHub release (immutable, by the repository's
 #   setting) with those notes, carrying the zip, the source tarball, SHA256SUMS and the provenance
-#   bundle. The upload to AMO is manual (docs/release.md, "Release checklist").
+#   bundle.
+# - amo (`contents: read`, `attestations: read`, environment `amo`): submits the published release
+#   to AMO with tools/publish-amo.ts, which checks the tag signature, SHA256SUMS, the provenance, the
+#   manifest and the version's notes again before it uploads the attested zip unchanged. The AMO API
+#   key is stored in that environment as AMO_API_KEY and AMO_API_SECRET, and only this job's last
+#   step reads it; the environment admits only `v*` tags (docs/release.md, "Repository hardening").
 name: release-extension
 
 on:
@@ -249,3 +254,35 @@ jobs:
             "intactwarden-$VERSION-source.tar.gz" \
             SHA256SUMS \
             "intactwarden-$VERSION-provenance.sigstore.json"
+
+  amo:
+    needs: publish
+    runs-on: ubuntu-latest
+    # publish-amo's longest wait: AMO's validation (10 min) and its rate limits (2 min per retry).
+    timeout-minutes: 40
+    environment: amo
+    permissions:
+      contents: read
+      attestations: read
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Install dependencies (no lifecycle scripts)
+        run: npm ci --ignore-scripts
+      - name: Import the release key
+        run: |
+          curl -fsS "https://keys.openpgp.org/vks/v1/by-fingerprint/$RELEASE_KEY_FPR" |
+            gpg --batch --import
+      - name: Submit the published release to AMO
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WEB_EXT_API_KEY: ${{ secrets.AMO_API_KEY }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_API_SECRET }}
+        # node itself, not npm run, which puts node_modules/.bin first on PATH.
+        run: node tools/publish-amo.ts "$GITHUB_REF_NAME"

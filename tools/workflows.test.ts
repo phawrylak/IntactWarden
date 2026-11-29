@@ -1,5 +1,5 @@
 /**
- * The repository-hardening rules of docs/release.md as exact expectations on the four
+ * The repository-hardening rules of docs/release.md as exact expectations on the five
  * GitHub Actions workflows. The tables below are the reviewed policy: a change to permissions,
  * triggers, actions or the release steps must change them in the same commit.
  */
@@ -30,6 +30,7 @@ const ACTIONS = new Set([
 
 /** Each workflow's whole `on:` value. No pull_request_target, no dispatch inputs. */
 const TRIGGERS: Record<string, unknown> = {
+  'amo-listing.yml': {workflow_dispatch: null},
   'ci.yml': {push: {branches: ['main']}, pull_request: {branches: ['main']}},
   'cloud-canary.yml': {schedule: [{cron: '47 6 * * *'}], workflow_dispatch: null},
   'release-extension.yml': {push: {tags: ['v*']}},
@@ -40,7 +41,71 @@ const TRIGGERS: Record<string, unknown> = {
 const PERMISSIONS: Record<string, unknown> = {
   'release-extension.yml/attest': {contents: 'read', 'id-token': 'write', attestations: 'write'},
   'release-extension.yml/publish': {contents: 'write'},
+  'release-extension.yml/amo': {contents: 'read', attestations: 'read'},
 };
+
+/** The only jobs with a deployment environment, whose secrets only they can read. */
+const ENVIRONMENTS: Record<string, string> = {
+  'amo-listing.yml/listing': 'amo',
+  'release-extension.yml/amo': 'amo',
+};
+
+/** The AMO API key, as the two steps below read it. */
+const AMO_KEY = {
+  WEB_EXT_API_KEY: '${{ secrets.AMO_API_KEY }}',
+  WEB_EXT_API_SECRET: '${{ secrets.AMO_API_SECRET }}',
+};
+
+/** The step of the release's amo job that submits the published release. */
+const AMO_SUBMIT = {
+  name: 'Submit the published release to AMO',
+  env: {GH_TOKEN: '${{ github.token }}', ...AMO_KEY},
+  // node itself, not npm run: npm puts node_modules/.bin first on PATH, where a dependency's
+  // command could stand in for node, git, gh or gpg.
+  run: 'node tools/publish-amo.ts "$GITHUB_REF_NAME"',
+};
+
+/** The step of amo-listing.yml that updates the listing, again after AMO's hourly limit. */
+const AMO_LISTING = {
+  name: 'Update the AMO listing',
+  env: AMO_KEY,
+  run: [
+    'for attempt in 1 2 3; do',
+    '  code=0',
+    '  node tools/amo-listing.ts "$GITHUB_REF_NAME" || code=$?',
+    '  if [ "$code" -ne 3 ] || [ "$attempt" -eq 3 ]; then',
+    '    exit "$code"',
+    '  fi',
+    `  echo "AMO's hourly limit: the rest follows in an hour"`,
+    '  sleep 3660',
+    'done',
+    '',
+  ].join('\n'),
+};
+
+/**
+ * The only secrets any workflow reads: the AMO API key, in the last step of these jobs (each
+ * exactly once), keyed by file.
+ */
+const SECRET_STEPS: Record<string, {readonly job: string; readonly step: unknown}> = {
+  'amo-listing.yml': {job: 'listing', step: AMO_LISTING},
+  'release-extension.yml': {job: 'amo', step: AMO_SUBMIT},
+};
+
+/** Where a parsed value (key or string) mentions secrets, as `jobs.amo.steps[5].env.X`. */
+function secretRefs(value: unknown, at = ''): string[] {
+  if (typeof value === 'string') return /\bsecrets\b/i.test(value) ? [at] : [];
+  if (Array.isArray(value)) return value.flatMap((v, i) => secretRefs(v, `${at}[${i}]`));
+  if (value === null || typeof value !== 'object') return [];
+  return Object.entries(value).flatMap(([k, v]) => [
+    ...(/\bsecrets\b/i.test(k) ? [`${at}.${k}`] : []),
+    ...secretRefs(v, at === '' ? k : `${at}.${k}`),
+  ]);
+}
+
+/** The key's import, as in the build job's tag step. */
+const KEY_IMPORT =
+  'curl -fsS "https://keys.openpgp.org/vks/v1/by-fingerprint/$RELEASE_KEY_FPR" |\n  gpg --batch --import\n';
 
 /**
  * The conditions of the release's tag step. Each one stands in `if <condition>; then`, followed by
@@ -62,9 +127,9 @@ const TAG_REFUSALS: readonly string[] = [
 /** `text` as a regular-expression source that matches it literally. */
 const literal = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** The release: a signed tag on main, then provenance, then the published release. */
+/** The release: a signed tag on main, provenance, the published release, then AMO. */
 function checkRelease(jobs: Record<string, Job>): void {
-  expect(Object.keys(jobs), 'release jobs').toEqual(['build', 'attest', 'publish']);
+  expect(Object.keys(jobs), 'release jobs').toEqual(['build', 'attest', 'publish', 'amo']);
   expect(jobs['build']!['if'], 'release: repository guard').toBe(
     "github.repository == 'phawrylak/IntactWarden'",
   );
@@ -75,9 +140,7 @@ function checkRelease(jobs: Record<string, Job>): void {
     );
   }
   expect(tag?.run, 'release: tag on main').toContain('repos/$REPO/compare/$main_sha...$commit');
-  expect(tag?.run, 'release: the key is the pinned one').toContain(
-    'curl -fsS "https://keys.openpgp.org/vks/v1/by-fingerprint/$RELEASE_KEY_FPR" |\n  gpg --batch --import\n',
-  );
+  expect(tag?.run, 'release: the key is the pinned one').toContain(KEY_IMPORT);
   const provenance = jobs['attest']!.steps.find(s =>
     s.uses?.startsWith('actions/attest-build-provenance@'),
   );
@@ -120,16 +183,41 @@ function checkRelease(jobs: Record<string, Job>): void {
   expect(publish, 'release: only an existing tag').toMatch(/^\s*--verify-tag \\$/m);
   expect(jobs['attest']!['needs'], 'release: attest after build').toBe('build');
   expect(jobs['publish']!['needs'], 'release: publish after attest').toEqual(['build', 'attest']);
+  // AMO gets the published release, checked again by publish-amo; only its last step has the key.
+  const amo = jobs['amo']!;
+  expect(amo['needs'], 'release: AMO after the GitHub release').toBe('publish');
+  expect(amo.steps.at(-1), 'release: the AMO submission').toEqual(AMO_SUBMIT);
+  const amoRuns = amo.steps.map(s => s.run ?? '');
+  expect(amoRuns, 'release: AMO, the pinned release key').toContain(KEY_IMPORT);
+  expect(amoRuns.indexOf(KEY_IMPORT), 'release: AMO, the key before the submission').toBeLessThan(
+    amoRuns.length - 1,
+  );
 }
 
 /** Throws on the first broken rule. */
 function check(file: string, source: string): void {
-  // YAML 1.2; a duplicate key, a second document or a syntax error throws.
-  const workflow = parse(source, {merge: false});
+  // YAML 1.2; a duplicate key, a second document, an alias or a syntax error throws.
+  const workflow = parse(source, {merge: false, maxAliasCount: 0});
   expect(workflow.permissions, `${file}: top-level permissions`).toEqual({});
   expect(workflow.on, `${file}: triggers`).toEqual(TRIGGERS[file]);
-  // No secret is referenced at all: the token is `github.token`.
-  expect(source, `${file}: secrets`).not.toMatch(/\bsecrets\b/i);
+  // No secret is referenced but the AMO API key, in the last step of the jobs SECRET_STEPS names;
+  // the token is `github.token`.
+  const keyed = SECRET_STEPS[file];
+  let rest = source;
+  let at: string | null = null;
+  if (keyed !== undefined) {
+    const steps = (workflow.jobs[keyed.job] as Job).steps;
+    expect(steps.at(-1), `${file}: the step with the AMO key`).toEqual(keyed.step);
+    at = `jobs.${keyed.job}.steps[${steps.length - 1}].env`;
+    for (const [name, value] of Object.entries(AMO_KEY)) {
+      rest = rest.replace(`\n          ${name}: ${value}\n`, '\n');
+    }
+  }
+  expect(rest, `${file}: secrets`).not.toMatch(/\bsecrets\b/i);
+  // The same on the parsed values, which an escape such as \x65 in a quoted string can hide.
+  expect(secretRefs(workflow), `${file}: secrets (parsed)`).toEqual(
+    at === null ? [] : Object.keys(AMO_KEY).map(name => `${at}.${name}`),
+  );
   // No npm configuration through the environment (npm_config_ignore_scripts=false and the like).
   expect(source, `${file}: npm_config`).not.toMatch(/npm_config_/i);
   if (file !== 'ci.yml') {
@@ -141,6 +229,11 @@ function check(file: string, source: string): void {
     const runs = (workflow.jobs.extension as Job).steps.map(s => s.run ?? '').join('\n');
     expect(runs, 'ci: the two builds are compared').toContain(
       'diff -r "$RUNNER_TEMP/dist-first" extension/dist\n',
+    );
+  }
+  if (file === 'amo-listing.yml') {
+    expect(workflow.jobs.listing['if'], 'listing: repository guard').toBe(
+      "github.repository == 'phawrylak/IntactWarden'",
     );
   }
   if (file === 'release-extension.yml') {
@@ -156,9 +249,10 @@ function check(file: string, source: string): void {
       Number.isInteger(timeout) && (timeout as number) >= 1 && (timeout as number) <= 360,
       `${key}: timeout-minutes is a whole number from 1 to 360`,
     ).toBe(true);
-    for (const keyword of ['uses', 'container', 'services', 'secrets', 'environment']) {
+    for (const keyword of ['uses', 'container', 'services', 'secrets']) {
       expect(job[keyword], `${key}: ${keyword}`).toBeUndefined();
     }
+    expect(job['environment'], `${key}: environment`).toBe(ENVIRONMENTS[key]);
     job.steps.forEach((step, index) => {
       const where = `${key}:steps[${index}]`;
       if (step.uses !== undefined) {
@@ -193,7 +287,7 @@ const files = readdirSync(DIR).sort();
 const read = (file: string): string => readFileSync(DIR + file, 'utf8');
 
 describe('the workflows', () => {
-  it('are exactly the planned four', () => {
+  it('are exactly the planned five', () => {
     expect(files).toEqual(Object.keys(TRIGGERS));
   });
 
@@ -268,8 +362,53 @@ describe('the workflows', () => {
     ['release-extension.yml', '            --verify-tag \\\n', ''],
     ['release-extension.yml', '    needs: [build, attest]\n', '    needs: build\n'],
     ['release-extension.yml', '-firefox.zip\n            ${{', '-other.zip\n            ${{'],
+    ['release-extension.yml', '    environment: amo\n', ''],
+    ['release-extension.yml', '    environment: amo\n', '    environment: production\n'],
+    ['release-extension.yml', '    needs: publish\n', '    needs: build\n'],
+    [
+      'release-extension.yml',
+      '      contents: read\n      attestations: read\n',
+      '      contents: write\n      attestations: read\n',
+    ],
+    ['release-extension.yml', 'secrets.AMO_API_SECRET', 'secrets.OTHER_SECRET'],
+    ['release-extension.yml', 'run: node tools/publish-amo.ts "$GITHUB_REF_NAME"', 'run: env'],
+    [
+      'release-extension.yml',
+      'run: npm ci --ignore-scripts\n      - name: Import the release key\n',
+      'run: npm ci --ignore-scripts\n        env:\n          WEB_EXT_API_KEY: ${{ secrets.AMO_API_KEY }}\n      - name: Import the release key\n',
+    ],
+    [
+      'release-extension.yml',
+      '      - name: Import the release key\n        run: |\n          curl -fsS "https://keys.openpgp.org/vks/v1/by-fingerprint/$RELEASE_KEY_FPR" |\n            gpg --batch --import\n',
+      '      - name: Import the release key\n        run: gpg --batch --import key.asc\n',
+    ],
+    [
+      'release-extension.yml',
+      'run: npm ci --ignore-scripts\n      - name: Import the release key\n',
+      'run: npm ci --ignore-scripts\n        env:\n          K: "${{ s\\x65crets.AMO_API_KEY }}"\n      - name: Import the release key\n',
+    ],
+    ['release-extension.yml', 'run: node tools/publish-amo.ts', 'run: npm run publish:amo --'],
+    ['amo-listing.yml', '    environment: amo\n', ''],
+    ['amo-listing.yml', '  workflow_dispatch:\n', '  push:\n    branches: [main]\n'],
+    ['amo-listing.yml', 'cancel-in-progress: false', 'cancel-in-progress: true'],
+    ['amo-listing.yml', "    if: github.repository == 'phawrylak/IntactWarden'\n", ''],
+    ['amo-listing.yml', '"$code" -ne 3', '"$code" -ne 1'],
+    ['amo-listing.yml', 'node tools/amo-listing.ts', 'npm run amo:listing --'],
+    [
+      'amo-listing.yml',
+      'run: npm ci --ignore-scripts\n',
+      'run: npm ci --ignore-scripts\n        env:\n          WEB_EXT_API_KEY: ${{ secrets.AMO_API_KEY }}\n',
+    ],
   ])('%s: replacing %j with %j is refused', (file, from, to) => {
     expect(read(file)).toContain(from);
     expect(() => check(file, read(file).replace(from, to))).toThrow();
+  });
+
+  it('refuses the AMO key handed to the whole amo job through a YAML alias', () => {
+    const source = read('release-extension.yml');
+    const from = '        env:\n          GH_TOKEN: ${{ github.token }}\n          WEB_EXT_API_KEY';
+    expect(source).toContain(from);
+    const aliased = `${source.replace(from, from.replace('env:', 'env: &amo'))}    env: *amo\n`;
+    expect(() => check('release-extension.yml', aliased)).toThrow(/Alias/);
   });
 });
