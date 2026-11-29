@@ -289,6 +289,7 @@ function renderNewRelease(
   view: BlockedView,
   release: NonNullable<BlockedView['newRelease']>,
   incidentId: string,
+  go: (target: string) => void,
 ): void {
   const v = blockedPageView(view);
   const status = el('p', {class: 'muted', attrs: {role: 'status', 'aria-live': 'polite'}});
@@ -311,7 +312,7 @@ function renderNewRelease(
         .call('UI_OPEN_RELEASE', {incidentId})
         .then(ok => {
           if (!ok) throw new Error('not opened');
-          location.assign(target);
+          go(target);
         })
         .catch((error: unknown) => {
           uiWarn('open-release-failed', error);
@@ -357,8 +358,16 @@ void startPage('blocked_page_title', async ctx => {
   let polling = false;
   // A final view is shown: nothing more to wait for (a re-render would clear the confirmation).
   let final = false;
-  // NEW_RELEASE: the reasons shown (re-rendered only when they change).
-  let shownReasons: string | null = null;
+  // Loads the page once: the only navigation (a second one would cancel the first one's request,
+  // and the failed filter of that request would raise a false origin alert).
+  const go = (target: string): void => {
+    if (reloading) return;
+    reloading = true;
+    location.assign(target);
+  };
+  // NEW_RELEASE: what is shown (re-rendered only when it changes), and where the page loads.
+  let shown: string | null = null;
+  let releaseTarget: string | null = null;
   const load = async (): Promise<void> => {
     if (reloading || final) return;
     let view: BlockedView | null;
@@ -366,27 +375,34 @@ void startPage('blocked_page_title', async ctx => {
       view = await ctx.bridge.call('UI_GET_BLOCKED', {incidentId});
     } catch (error) {
       uiWarn('blocked-unavailable', error);
+      shown = null;
       renderPageError(ctx.root);
       return;
     }
-    // Two loads can be in flight at once (two broadcasts): only the first may navigate (a second
-    // navigation would cancel the first one's request, and the failed filter of that request would
-    // raise a false origin alert) or show a final view.
+    // Two loads can be in flight at once (two broadcasts): only the first may navigate or show a
+    // final view.
     if (reloading || final) return;
     if (view === null) {
+      // The record of a new release's hold went (it lives in memory, newest 20): a new load
+      // decides again.
+      if (releaseTarget !== null) {
+        go(releaseTarget);
+        return;
+      }
       renderPageError(ctx.root, 'blocked_not_found');
       return;
     }
     if (view.state === 'NEW_RELEASE' && (view.reload === true || view.newRelease !== undefined)) {
       const target = blockedPageView(view).target;
+      releaseTarget = target;
       if (view.reload === true && target !== null) {
-        reloading = true;
-        location.assign(target);
+        go(target);
         return;
       }
-      if (view.newRelease !== undefined && shownReasons !== view.reasons.join()) {
-        shownReasons = view.reasons.join();
-        renderNewRelease(ctx, view, view.newRelease, incidentId);
+      const key = JSON.stringify([view.reasons, view.newRelease ?? null]);
+      if (view.newRelease !== undefined && shown !== key) {
+        shown = key;
+        renderNewRelease(ctx, view, view.newRelease, incidentId, go);
       }
       if (polling) return;
       polling = true;

@@ -1741,6 +1741,7 @@ class EngineImpl implements EngineRuntime {
 
   async releaseDisputed(key: ReleaseKey, _reason: DisputeReason): Promise<void> {
     await this.#ready;
+    await this.#refreshCores(key.app, key.version);
     for (const s of this.#sessions.live()) {
       if (s.app !== key.app) continue;
       if (s.binding !== null) {
@@ -1772,22 +1773,26 @@ class EngineImpl implements EngineRuntime {
       version: ref.version,
     });
     if (!changed) return;
-    const same = (r: CoreRef): boolean =>
-      r.app === ref.app && r.variant === ref.variant && r.version === ref.version;
-    // Reload the refs of the release so their check time and status are the new ones, also those
-    // of no open page: a later page's blocked page and its evaluation must agree.
-    for (const [sha256, cached] of [...this.#cores]) {
-      if (!same(cached.ref)) continue;
-      const fresh = await this.#d.trust.getCoreBySha256(sha256);
-      if (fresh !== null) this.#cores.set(sha256, fresh);
-    }
+    await this.#refreshCores(ref.app, ref.version);
     for (const s of this.#sessions.live()) {
       if (s.binding === null || s.app !== ref.app) continue;
       const core = await this.#coreFor(s);
-      if (core === null || !same(core.ref)) continue;
+      if (core === null || core.ref.version !== ref.version) continue;
       const fresh = this.#cores.get(core.ref.sha256);
       if (fresh !== undefined) this.#rt(s.doc).core = fresh;
       await this.#evaluate(s);
+    }
+  }
+
+  /**
+   * Reloads the cached cores of every variant of a release (the trust store updates them all), so
+   * their check time and status are the new ones, also those of no open page.
+   */
+  async #refreshCores(app: string, version: string): Promise<void> {
+    for (const [sha256, cached] of [...this.#cores]) {
+      if (cached.ref.app !== app || cached.ref.version !== version) continue;
+      const fresh = await this.#d.trust.getCoreBySha256(sha256).catch(() => null);
+      if (fresh !== null) this.#cores.set(sha256, fresh);
     }
   }
 
@@ -2295,10 +2300,12 @@ class EngineImpl implements EngineRuntime {
     };
   }
 
-  /** The ref of the core of `buildId`, the one the engine judges by, else the stored one. */
+  /**
+   * The stored ref of the core of `buildId`: what a new load binds against (TrustStore.candidates),
+   * so a blocked page that reloads and the load's evaluation agree.
+   */
   async #refOfBuild(buildId: BuildId | null): Promise<CoreRef | null> {
     if (buildId === null) return null;
-    for (const c of this.#cores.values()) if (c.ref.buildId === buildId) return c.ref;
     const cores = await this.#d.trust.listCores().catch((): readonly CoreRef[] => []);
     return cores.find(r => r.buildId === buildId) ?? null;
   }

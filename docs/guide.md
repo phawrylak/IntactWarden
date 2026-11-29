@@ -77,7 +77,7 @@ redacted report** copies that list without the part of each address after `?` or
 
 ## When a page is blocked
 
-A blocked page never ran. It shows the state, the address and the hashes, with **Go back** and
+A blocked page never ran. Most show the state, the address and the hashes, with **Go back** and
 **Retry**.
 
 - **Mismatch, Disputed, Protection lost:** no way past other than turning IntactWarden off.
@@ -94,6 +94,10 @@ A blocked page never ran. It shows the state, the address and the hashes, with *
   admin's way in.
 - **New build:** the page shows the download and reloads by itself. If that fails for 10 minutes,
   it becomes Build not verified.
+- **New release:** within the [waiting time](#waiting-for-new-releases) you set, the page says that
+  the release is new, when GitHub published it and when the page opens by itself, with **Go back**
+  and **Open anyway**. **Open anyway** opens the release in every tab and is remembered. The page
+  opens by itself once the time has passed and GitHub was asked again.
 - **Not covered:** always blocked ([generated pages](#pages-your-server-generates)).
 
 A payment script or a rejected server stylesheet is blocked on its own; the page keeps working.

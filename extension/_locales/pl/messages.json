@@ -81,7 +81,7 @@
     }
   },
   "blocked_new_release_checking": {
-    "message": "Czas oczekiwania minął. IntactWarden sprawdza na GitHubie, czy wydanie nadal tam jest i się nie zmieniło; strona otworzy się sama, gdy to potwierdzi."
+    "message": "Czas oczekiwania minął. IntactWarden pyta GitHuba, najwyżej co 15 minut, czy wydanie nadal tam jest i się nie zmieniło, a strona otworzy się sama po sprawdzeniu. Jeśli GitHub jest nieosiągalny, poczekaj albo wybierz „Otwórz mimo to”."
   },
   "blocked_btn_open_anyway": {
     "message": "Otwórz mimo to"

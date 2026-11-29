@@ -676,11 +676,46 @@ describe('blocked page', () => {
     const answer: Answer = type =>
       type === 'UI_OPEN_RELEASE' ? {ok: true, value: false} : blocked(current)(type);
     const page = await openPage('blocked', {current: answer}, `#${INCIDENT}`);
-    expect(page.app.textContent).toContain('is checking on GitHub');
+    expect(page.app.textContent).toContain('asks GitHub, at most every 15 minutes');
     page.app.button('Open anyway')!.click();
     await settle();
     expect(page.assigned).toEqual([]);
     expect(page.app.textContent).toContain('could not open the release');
+  });
+
+  it('NEW_RELEASE: after "Open anyway" a poll that says reload loads nothing more', async () => {
+    const release = {version: '2026.11.0', releasedAt: null, until: null};
+    const current = {
+      v: view({state: 'NEW_RELEASE', reasons: ['recent'], retry: false, newRelease: release}),
+    };
+    const answer: Answer = type =>
+      type === 'UI_OPEN_RELEASE' ? {ok: true, value: true} : blocked(current)(type);
+    const page = await openPage('blocked', {current: answer}, `#${INCIDENT}`);
+    page.app.button('Open anyway')!.click();
+    await settle();
+    current.v = {...current.v, reload: true};
+    await page.broadcast('JOB_UPDATED');
+    expect(page.assigned).toEqual(['https://vault.example.org/']);
+  });
+
+  it('NEW_RELEASE: a new end of the waiting time is shown, and a gone record loads the page', async () => {
+    const released = Date.UTC(2026, 10, 29, 8, 0);
+    const release = {version: '2026.11.0', releasedAt: released, until: released + 6 * 3_600_000};
+    const current: {v: BlockedView | null} = {
+      v: view({state: 'NEW_RELEASE', reasons: ['recent'], retry: false, newRelease: release}),
+    };
+    const answer: Answer = type =>
+      type === 'UI_GET_BLOCKED' ? {ok: true, value: current.v} : blocked({v: current.v!})(type);
+    const page = await openPage('blocked', {current: answer}, `#${INCIDENT}`);
+    const before = page.app.textContent;
+    current.v = {...current.v!, newRelease: {...release, until: released + 12 * 3_600_000}};
+    await page.broadcast('JOB_UPDATED');
+    expect(page.app.textContent).not.toBe(before);
+    expect(page.assigned).toEqual([]);
+    // The record lives in memory and may go (a browser restart, newer records): load again.
+    current.v = null;
+    await page.broadcast('JOB_UPDATED');
+    expect(page.assigned).toEqual(['https://vault.example.org/']);
   });
 
   it('NEW_RELEASE: the page loads once the background says a load is no longer held', async () => {
