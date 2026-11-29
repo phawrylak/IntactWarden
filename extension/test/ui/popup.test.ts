@@ -261,6 +261,8 @@ describe('popupView', () => {
       EXT_VERSION,
     );
     expect(tp.buttons.allowThirdParty.map(b => [b.id, b.label])).toEqual([['stripe', 'Stripe']]);
+    // Account credit, which runs no script in the vault page, is recommended first.
+    expect(tp.buttons.allowThirdParty[0]!.consent[0]).toContain('Add credit');
     const consent = tp.buttons.allowThirdParty[0]!.consent.join(' ');
     expect(consent).toContain('This code comes from Stripe, not from the Bitwarden release.');
     expect(consent).toContain('can read your vault');

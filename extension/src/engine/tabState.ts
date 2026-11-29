@@ -120,6 +120,8 @@ export interface TabStateInput {
   readonly permissionMissing: boolean;
   readonly cores: ReadonlyMap<string, LoadedCore>;
   readonly unknownBuild: TabStateRecord['unknownBuild'];
+  /** Settings.neverAllowPaymentScripts: no payment script is offered. */
+  readonly neverAllowPaymentScripts?: boolean;
 }
 
 /** States that tell the user the page is good; a framed protected document never lends them to its tab. */
@@ -161,7 +163,10 @@ export function buildTabState(i: TabStateInput): TabStateRecord | null {
   }
   const coreOf = (s: SessionRec): LoadedCore | null =>
     s.binding === null ? null : (i.cores.get(s.binding.coreSha256) ?? null);
-  const summarizeWith = (s: SessionRec): DocSummary => summarize(s, coreOf(s));
+  const summarizeWith = (s: SessionRec): DocSummary => {
+    const d = summarize(s, coreOf(s));
+    return i.neverAllowPaymentScripts === true ? {...d, thirdPartyBlocked: []} : d;
+  };
   return {
     v: 1,
     tab: i.tab,

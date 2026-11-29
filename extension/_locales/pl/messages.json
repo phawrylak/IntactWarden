@@ -118,6 +118,9 @@
   "checklist_site_data": {
     "message": "Jeśli w tej witrynie zgłoszono service workera: usuń dane witryny w Firefoksie. Na karcie tej witryny kliknij tarczę po lewej stronie paska adresu, wybierz „Wyczyść ciasteczka i dane witryny” i zaloguj się ponownie."
   },
+  "consent_third_party_credit": {
+    "message": "Zalecane zamiast tego: Billing → Account credit → Add credit → PayPal albo Bitcoin. Żadna z tych metod nie uruchamia skryptu na stronie sejfu, a Bitwarden zaliczy środki na poczet następnej płatności."
+  },
   "consent_third_party_heading": {
     "message": "Zezwolić na $NAME$ na jedno wczytanie strony?",
     "description": "Placeholders: $NAME$.",
@@ -896,6 +899,12 @@
   "options_notifications_hint": {
     "message": "Powiadomienia to zabezpieczenie na wypadek, gdy ikona jest poza zasięgiem wzroku."
   },
+  "options_never_allow_payment": {
+    "message": "Nigdy nie zezwalaj na skrypty płatności"
+  },
+  "options_never_allow_payment_hint": {
+    "message": "Stripe, Braintree i PayPal pozostają zablokowane na stronach rozliczeń Bitwardena, a popup nie oferuje sposobu, by na nie zezwolić. Aby zapłacić, doładuj konto (Add credit) przez PayPal albo Bitcoin, co nie uruchamia skryptu na stronie sejfu."
+  },
   "options_release_wait": {
     "message": "Czekaj z użyciem nowego wydania (godziny)"
   },
@@ -1460,7 +1469,7 @@
     "message": "Kod zewnętrzny"
   },
   "state_THIRD_PARTY_CODE_desc": {
-    "message": "Ta strona wczytuje kod podmiotu zewnętrznego, np. operatora płatności, którego nie da się zweryfikować. Jest on blokowany, chyba że zezwolisz na niego dla jednego wczytania strony."
+    "message": "Ta strona wczytuje kod podmiotu zewnętrznego, np. operatora płatności, którego nie da się zweryfikować. Jest on blokowany; jeśli ustawienia tego nie zabraniają, możesz na niego zezwolić dla jednego wczytania strony. Doładowanie konta (PayPal albo Bitcoin) nie wymaga takiego kodu."
   },
   "state_UNVERIFIED_STYLE": {
     "message": "Arkusz stylów serwera nie został zaakceptowany"

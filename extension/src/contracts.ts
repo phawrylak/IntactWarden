@@ -93,6 +93,11 @@ export interface Settings {
    * off, at most RELEASE_WAIT_MAX_HOURS.
    */
   readonly releaseWaitHours: number;
+  /**
+   * Payment scripts are never allowed, not even for one page load: the popup offers no consent and
+   * the engine refuses one (default off).
+   */
+  readonly neverAllowPaymentScripts: boolean;
 }
 
 /** The longest waiting time for new releases (Settings.releaseWaitHours). */
@@ -105,12 +110,14 @@ export const DEFAULT_SETTINGS: Settings = Object.freeze({
   v: 1,
   notifications: true,
   releaseWaitHours: 0,
+  neverAllowPaymentScripts: false,
 }) as Settings;
 
 /** A partial update of Settings. */
 export interface SettingsPatch {
   readonly notifications?: boolean;
   readonly releaseWaitHours?: number;
+  readonly neverAllowPaymentScripts?: boolean;
 }
 
 // ===========================================================================
@@ -1130,7 +1137,10 @@ export interface DocSummary {
     readonly reason?: string;
   } | null;
   readonly coResident: {readonly class: TaintClass; readonly sourcePath: string} | null;
-  /** Payment scripts the floor kept out of this document (ids); the popup offers one page each. */
+  /**
+   * Payment scripts the floor kept out of this document (ids); the popup offers one page each.
+   * Empty when the settings never allow them.
+   */
   readonly thirdPartyBlocked: readonly string[];
 }
 

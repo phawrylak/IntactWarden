@@ -119,6 +119,9 @@
   "checklist_site_data": {
     "message": "If a service worker was reported on this site: remove the site's data in Firefox. In a tab of the site, click the shield at the left of the address bar, choose \"Clear cookies and site data\" and log in again."
   },
+  "consent_third_party_credit": {
+    "message": "Recommended instead: Billing → Account credit → Add credit → PayPal or Bitcoin. Neither runs a script in the vault page, and Bitwarden applies the credit to your next payment."
+  },
   "consent_third_party_heading": {
     "message": "Allow $NAME$ for one page load?",
     "description": "Placeholders: $NAME$.",
@@ -924,6 +927,12 @@
   "options_notifications_hint": {
     "message": "Notifications are the safety net when the icon is out of sight."
   },
+  "options_never_allow_payment": {
+    "message": "Never allow payment scripts"
+  },
+  "options_never_allow_payment_hint": {
+    "message": "Stripe, Braintree and PayPal stay blocked on Bitwarden's billing pages, and the popup offers no way to allow them. To pay, add account credit with PayPal or Bitcoin, which runs no script in the vault page."
+  },
   "options_release_wait": {
     "message": "Wait before using a new release (hours)"
   },
@@ -1504,7 +1513,7 @@
     "message": "Third-party code"
   },
   "state_THIRD_PARTY_CODE_desc": {
-    "message": "This page loads code from a third party, such as a payment provider, that cannot be verified. It is blocked unless you allow it for one page load."
+    "message": "This page loads code from a third party, such as a payment provider, that cannot be verified. It is blocked; unless the settings never allow it, you can allow it for one page load. Paying by account credit (PayPal or Bitcoin) needs no such code."
   },
   "state_UNVERIFIED_STYLE": {
     "message": "Server stylesheet not accepted"

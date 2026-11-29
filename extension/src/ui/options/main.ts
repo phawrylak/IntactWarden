@@ -24,6 +24,8 @@ import {checkInstanceInput, type InputCheck} from './originCheck.ts';
 
 /** The id of the waiting-time field (Settings.releaseWaitHours). */
 const RELEASE_WAIT_ID = 'release-wait-hours';
+/** The id of the checkbox that never allows payment scripts. */
+const NEVER_PAY_ID = 'never-allow-payment';
 
 interface AddFlow {
   check: Extract<InputCheck, {ok: true}> | null;
@@ -153,8 +155,15 @@ class OptionsPage {
         },
       ),
       this.releaseWaitField(s.releaseWaitHours),
+      checkbox(
+        NEVER_PAY_ID,
+        t('options_never_allow_payment'),
+        s.neverAllowPaymentScripts,
+        value => void this.patch({neverAllowPaymentScripts: value}),
+        {hint: t('options_never_allow_payment_hint')},
+      ),
     );
-    if (focused === 'notifications' || focused === RELEASE_WAIT_ID)
+    if (focused === 'notifications' || focused === RELEASE_WAIT_ID || focused === NEVER_PAY_ID)
       document.getElementById(focused)?.focus();
   }
 

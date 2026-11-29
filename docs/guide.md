@@ -169,6 +169,8 @@ release contains them, so IntactWarden blocks them and the payment forms stay em
   **Allow Stripe and reload**. On that page the script can read your vault. Reload when you have
   paid; the script is blocked again. A private window (log in, pay, log out) is safest, if
   IntactWarden may run there.
+- **To rule payment scripts out**, turn on **Settings** → **Never allow payment scripts**: the popup
+  then offers no way to allow them, and account credit is the way to pay.
 
 ## Your own server
 
