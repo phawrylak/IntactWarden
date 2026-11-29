@@ -14,14 +14,18 @@ A release is one `MAJOR.MINOR.PATCH` version, one signed tag
 1. **Prepare** the version in both files, a [CHANGELOG](../CHANGELOG.md) entry dated with the day of
    the tag (the tag's source tarball includes it), complete English and Polish strings, a
    [privacy policy](privacy.md) that still lists every network request, and the
-   [AMO listing](../store/amo/README.md): the version's release notes and notes for the reviewer in
+   [AMO listing](../store/amo/README.md): the version's release notes
+   ([in this shape](../store/amo/README.md#writing-release-notes)) and notes for the reviewer in
    `store/amo/versions/<version>/`, and any change to the listing (summary, description, developer
    comments, screenshots and captions, AMO's copy of the privacy policy). A changed summary starts
    AMO's content review.
 2. **Merge** the pull request once `ci.yml` is green, then push the signed, annotated tag
    `v<version>` on `main`.
-3. **Build and attest** with `release-extension.yml`. Check `SHA256SUMS` and the provenance
-   ([how](security.md#check-it-yourself)), then publish the draft as an immutable GitHub release.
+3. **Build, attest and publish** with `release-extension.yml`: it publishes the GitHub release,
+   immutable, with the version's English release notes from `store/amo/versions/<version>/`
+   (without the paragraph that links to that GitHub release) and how to check its files. There is
+   no draft to review first, so the notes must be final at the tag. Check `SHA256SUMS` and the
+   provenance of the published files ([how](security.md#check-it-yourself)).
 4. **Submit** from the maintainer's computer: `bws run -- npm run publish:amo -- v<version>`. It
    checks the tag signature, `SHA256SUMS`, the provenance, the manifest and the version's notes at the
    tag, then uploads the attested zip unchanged, creates the version with the source tarball and the
@@ -53,7 +57,8 @@ Nothing CI produces reaches the extension at runtime.
   pinned Firefox.
 - `release-extension.yml` (a `v*` tag): requires an annotated tag on `main`, equal to the package
   version, signed by the release key (`RELEASE_KEY_FPR`). It builds twice and compares, adds the
-  source tarball and `SHA256SUMS`, attests both with GitHub build provenance and drafts the release.
+  source tarball and `SHA256SUMS`, attests both with GitHub build provenance and publishes the
+  release with the version's English release notes from `store/amo/versions/<version>/`.
 - `store-diff.yml` (daily, once the repository variable `AMO_LISTED` is `true`): compares the
   package AMO serves with the attested release zip; only AMO's signature files may differ. AMO
   rewrites `manifest.json` when it signs a package, so the build writes it in AMO's encoding

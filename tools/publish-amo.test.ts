@@ -262,6 +262,10 @@ describe('publish-amo', () => {
     ['a zip of another add-on', {zip: zipOf('0.1.0', 'other@example.org')}],
     ['a tag without Polish release notes', {notes: {...NOTES, 'release-notes.pl.md': undefined!}}],
     ['a tag with empty notes for the reviewer', {notes: {...NOTES, 'reviewer-notes.txt': ' \n'}}],
+    [
+      'release notes with a heading, which AMO removes',
+      {notes: {...NOTES, 'release-notes.en-US.md': '## New\n\n- Faster checks.\n'}},
+    ],
   ])('refuses %s and sends nothing to AMO', async (_name, o) => {
     const w = world(o);
     expect(await main(['v0.1.0'], w.deps)).toBe(EXIT.refused);

@@ -61,7 +61,7 @@ const TAG_REFUSALS: readonly string[] = [
 /** `text` as a regular-expression source that matches it literally. */
 const literal = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** The release: a signed tag on main, then provenance, then the draft release. */
+/** The release: a signed tag on main, then provenance, then the published release. */
 function checkRelease(jobs: Record<string, Job>): void {
   expect(Object.keys(jobs), 'release jobs').toEqual(['build', 'attest', 'publish']);
   expect(jobs['build']!['if'], 'release: repository guard').toBe(
@@ -105,7 +105,17 @@ function checkRelease(jobs: Record<string, Job>): void {
   expect(publish, 'release: checksums before the release').toMatch(
     /sha256sum --check --strict SHA256SUMS\n\s*gh release create /,
   );
-  expect(publish, 'release: a draft').toMatch(/^\s*--draft \\$/m);
+  expect(publish, 'release: published, not a draft').not.toMatch(/--draft\b/);
+  expect(publish, 'release: the notes written at the tag').toMatch(
+    /^\s*--notes-file release-notes\.md \\$/m,
+  );
+  const notes = runs.find(r => r.includes('release-notes.en-US.md')) ?? '';
+  expect(notes, 'release: the AMO release notes are required').toMatch(
+    /if ! \[ -s "\$notes" \]; then\n[^\n]*\n\s*exit 1\n/,
+  );
+  expect(notes, 'release: notes written into the release files').toContain(
+    '> "$RUNNER_TEMP/release/release-notes.md"',
+  );
   expect(publish, 'release: only an existing tag').toMatch(/^\s*--verify-tag \\$/m);
   expect(jobs['attest']!['needs'], 'release: attest after build').toBe('build');
   expect(jobs['publish']!['needs'], 'release: publish after attest').toEqual(['build', 'attest']);
@@ -245,7 +255,13 @@ describe('the workflows', () => {
       '          sha256sum --check --strict SHA256SUMS\n          gh',
       '          gh',
     ],
-    ['release-extension.yml', '            --draft \\\n', ''],
+    [
+      'release-extension.yml',
+      '            --verify-tag \\\n',
+      '            --verify-tag \\\n            --draft \\\n',
+    ],
+    ['release-extension.yml', '--notes-file release-notes.md', '--notes "IntactWarden"'],
+    ['release-extension.yml', 'if ! [ -s "$notes" ]; then', 'if false; then'],
     ['release-extension.yml', '            --verify-tag \\\n', ''],
     ['release-extension.yml', '    needs: [build, attest]\n', '    needs: build\n'],
     ['release-extension.yml', '-firefox.zip\n            ${{', '-other.zip\n            ${{'],

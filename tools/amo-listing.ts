@@ -34,7 +34,7 @@ import {realpathSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {parseArgs} from 'node:util';
 import {inflateSync} from 'node:zlib';
-import {AMO_API, amoToken} from './publish-amo.ts';
+import {AMO_API, amoToken, droppedMarkdown} from './publish-amo.ts';
 
 export const LISTING_DIR = 'store/amo';
 export const LOCALES = ['en-US', 'pl'] as const;
@@ -259,19 +259,6 @@ function localized(v: unknown, what: string, max: number): Localized {
     out[l] = s.trim();
   }
   return out as Localized;
-}
-
-/**
- * Markdown that AMO removes together with its text, or null: AMO keeps only bold, italic, links,
- * lists, blockquotes and code, and drops a heading or an image whole (a horizontal rule has no
- * text to lose).
- */
-function droppedMarkdown(md: string): string | null {
-  if (/^ {0,3}#{1,6}(\s|$)/m.test(md)) return 'a heading';
-  if (/^[^\n]*\S[^\n]*\n {0,3}(=+|-+) *$/m.test(md))
-    return 'a heading (a line underlined with = or -)';
-  if (md.includes('![')) return 'an image';
-  return null;
 }
 
 export async function readListing(deps: Deps, rev: string): Promise<Listing> {
