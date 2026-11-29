@@ -8,7 +8,8 @@
  * webNavigation.onCreatedNavigationTarget (windows a document opens, for origin taint),
  * webNavigation.onBeforeNavigate (a frame leaves its document, whose responses Firefox then cuts
  * off: `leaving`) and webNavigation.getFrame (the end of a document no navigation event reported,
- * such as a removed iframe).
+ * such as a removed iframe); webRequest.handlerBehaviorChanged at start and before each protected
+ * top-level document (Firefox's in-memory caches: `dropMemoryCaches`).
  *
  * Listeners are registered synchronously in start() with an `<all_urls>` filter (events only fire
  * for hosts the extension may access) and decide per origin from the registry, read at request
@@ -382,6 +383,21 @@ export function createFirefoxBackend(deps: FirefoxBackendDeps): FirefoxBackend {
     });
   };
 
+  /**
+   * Firefox serves scripts and stylesheets from its in-memory caches without any webRequest event
+   * (bug 1946348), so no filter sees them: a response let through unverified (Proceed once), or
+   * cached before this instance started (install, update, enable), could run again in a later
+   * document. handlerBehaviorChanged() drops those caches. A failure is logged and holds nothing
+   * up: every request is still checked.
+   */
+  const dropMemoryCaches = async (): Promise<void> => {
+    try {
+      await ext.webRequest.handlerBehaviorChanged();
+    } catch (e) {
+      logWarn('ff-memory-caches', {error: errorName(e)});
+    }
+  };
+
   const tabExists = (tab: number): Promise<boolean> =>
     ext.tabs.get(tab).then(
       () => true,
@@ -582,7 +598,11 @@ export function createFirefoxBackend(deps: FirefoxBackendDeps): FirefoxBackend {
         type,
         ...(d.incognito === true ? {incognito: true} : {}),
       });
-      return startFilter(rec);
+      const answer = startFilter(rec);
+      if (type === 'sub_frame') return answer;
+      // A top-level document's request goes on once the caches are dropped: nothing the document
+      // loads can come from them.
+      return dropMemoryCaches().then(() => answer);
     }
     const doc = attribute(d);
     const obs: RequestObs = {
@@ -930,6 +950,9 @@ export function createFirefoxBackend(deps: FirefoxBackendDeps): FirefoxBackend {
       ext.webNavigation?.onBeforeNavigate?.addListener(onBeforeNavigate);
       ext.webNavigation?.onCreatedNavigationTarget?.addListener(onCreatedNavigationTarget);
       ext.tabs.onRemoved.addListener(onTabRemoved);
+      // After the listeners, and without waiting: drops what the caches kept from before this
+      // instance started.
+      void dropMemoryCaches();
       try {
         await restored;
         for (const stale of await pending.takeStale()) {

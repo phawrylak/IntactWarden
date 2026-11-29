@@ -5,6 +5,11 @@ All notable changes to this project are documented here. The project follows
 
 ## 1.0.2 (not published yet)
 
+- **Firefox's in-memory caches are emptied**: Firefox can reuse a stylesheet, and in Nightly also a
+  script, from memory without any request IntactWarden could hold. A file let through by **Proceed
+  once**, or cached before IntactWarden started, could then be used unchecked by a later page.
+  IntactWarden now has Firefox empty those caches when it starts and before each page of a
+  protected site loads.
 - **A simpler popup**: clicking the icon shows the state's shield, a sentence, the site, the
   release it runs and what to do; in most states it fits Firefox's popup without scrolling.
   **Details** shows where the code comes from, what was checked (one tile per kind of file) and

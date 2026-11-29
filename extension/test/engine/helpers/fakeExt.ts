@@ -167,6 +167,13 @@ export interface FakeEnv {
   readonly filters: Map<string, FakeStreamFilter>;
   /** Make filterResponseData throw for a request id. */
   filterError: ((requestId: string) => Error | null) | null;
+  /**
+   * Calls of webRequest.handlerBehaviorChanged, each with the number of onBeforeRequest
+   * listeners registered at the time.
+   */
+  readonly behaviorChanged: {listeners: number}[];
+  /** What webRequest.handlerBehaviorChanged returns (default: resolves at once). */
+  behaviorChangedResult: () => Promise<void>;
   readonly tabsUpdated: {tab: number; url: string}[];
   readonly tabs: Tab[];
   /** Tabs reloaded by tabs.reload, in order. */
@@ -213,6 +220,8 @@ export function createFakeEnv(options: {session?: FakeArea; local?: FakeArea} = 
     session,
     filters,
     filterError: null,
+    behaviorChanged: [],
+    behaviorChangedResult: () => Promise.resolve(),
     tabsUpdated: [],
     tabs: [],
     tabsReloaded: [],
@@ -275,6 +284,10 @@ export function createFakeEnv(options: {session?: FakeArea; local?: FakeArea} = 
           });
         filters.set(requestId, f);
         return f;
+      },
+      handlerBehaviorChanged: (): Promise<void> => {
+        env.behaviorChanged.push({listeners: env.webRequest.onBeforeRequest.listeners.length});
+        return env.behaviorChangedResult();
       },
     },
     scripting: {

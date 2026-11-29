@@ -196,6 +196,11 @@ export interface WebRequest {
   >;
   /** Optional so a missing API gives `unverifiable 'filter-failed'` per request instead of a crash. */
   filterResponseData?(requestId: string): StreamFilter;
+  /**
+   * Tells Firefox that the extension's webRequest handling changed: Firefox drops its in-memory
+   * caches, whose scripts and stylesheets a page can reuse without any webRequest event.
+   */
+  handlerBehaviorChanged(): Promise<void>;
 }
 
 export interface WebNavigation {

@@ -1,17 +1,24 @@
 /**
  * Firefox backend + engine: StreamFilter event streams on the fake Ext through the real engine and
  * policy kernel. Covers VERIFIED, MISMATCH (denied), unknown build → deep verify,
- * retro-verification of a document the user proceeded with once, sw-served, the header guard, and
- * restart with an unclosed persisted filter (fail closed).
+ * retro-verification of a document the user proceeded with once, sw-served, the header guard,
+ * restart with an unclosed persisted filter (fail closed), and Firefox's in-memory caches dropped
+ * at start and before each protected top-level document.
  */
 
 import {describe, expect, it, vi} from 'vitest';
 import {sha256Hex} from '@intactwarden/core/hash/sha256.ts';
-import {isOwnRequest} from '../../src/backends/firefox/index.ts';
+import {createFirefoxBackend, isOwnRequest} from '../../src/backends/firefox/index.ts';
 import {r4Ms, SESSION_LIMITS} from '../../src/contracts.ts';
 import {popupView} from '../../src/ui/popup/model.ts';
-import type {WebRequestDetails} from '../../src/platform/webext.ts';
-import {details, FakeArea, FakeTimers, type FakeStreamFilter} from '../engine/helpers/fakeExt.ts';
+import type {BlockingResponse, WebRequestDetails} from '../../src/platform/webext.ts';
+import {
+  createFakeEnv,
+  details,
+  FakeArea,
+  FakeTimers,
+  type FakeStreamFilter,
+} from '../engine/helpers/fakeExt.ts';
 import {
   bytes,
   createWorld,
@@ -1250,6 +1257,87 @@ describe('whether Firefox confirms a document gone (webNavigation.getFrame)', ()
       throw new Error('An unexpected error occurred');
     };
     expect(await w.backend.documentGone(1, 5)).toBe(false);
+  });
+});
+
+/**
+ * Firefox serves scripts and stylesheets from its in-memory caches without any webRequest event
+ * (bug 1946348). handlerBehaviorChanged() drops those caches: at every start, and before each
+ * top-level document of a protected origin, whose request waits for it.
+ */
+describe("Firefox's in-memory caches are dropped", () => {
+  it('at start: once, after the listeners are registered, and start does not wait for it', async () => {
+    const env = createFakeEnv();
+    env.behaviorChangedResult = () => new Promise<void>(() => undefined);
+    const backend = createFirefoxBackend({ext: env.ext, now: () => 0, lookup: () => null});
+    const started = backend.start({
+      push: async () => ({act: 'allow'}),
+      headers: async () => ({act: 'allow'}),
+    });
+    expect(env.behaviorChanged).toEqual([{listeners: 1}]);
+    await started;
+    expect(env.behaviorChanged).toHaveLength(1);
+  });
+
+  it('a top-level document of a protected origin is answered only once they are dropped', async () => {
+    const w = await createWorld({cores: [core1()]});
+    const calls = w.env.behaviorChanged.length;
+    let release!: () => void;
+    w.env.behaviorChangedResult = () => new Promise<void>(r => (release = r));
+    const d = details({requestId: String(seq++), url: `${VW_ORIGIN}/`, type: 'main_frame'});
+    let answer: BlockingResponse | undefined | null = null;
+    void Promise.resolve(w.env.webRequest.onBeforeRequest.emit(d)[0]).then(a => (answer = a));
+    await w.settle();
+    // The filter is attached as before; the request waits.
+    expect(w.env.filters.has(d.requestId)).toBe(true);
+    expect(w.env.behaviorChanged).toHaveLength(calls + 1);
+    expect(answer).toBeNull();
+    release();
+    await w.settle();
+    expect(answer).toEqual({});
+  });
+
+  it('a failure is logged and the document goes on, still checked', async () => {
+    const w = await createWorld({cores: [core1()]});
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      w.env.behaviorChangedResult = () => Promise.reject(new Error('failed'));
+      const doc = await navigate(w, INDEX);
+      expect(doc.filter.output).toEqual(INDEX);
+      await script(w, MAIN);
+      expect((await w.tab(1))?.state).toBe('VERIFIED');
+      expect(warn).toHaveBeenCalledWith('[IntactWarden]', 'ff-memory-caches', {error: 'Error'});
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("not for another site's top-level document, a frame or a subresource", async () => {
+    const w = await createWorld({cores: [core1()]});
+    const calls = w.env.behaviorChanged.length;
+    await navigate(w, INDEX);
+    expect(w.env.behaviorChanged).toHaveLength(calls + 1);
+    await w.env.webRequest.onBeforeRequest.fire(
+      details({
+        requestId: String(seq++),
+        url: 'https://example.org/',
+        type: 'main_frame',
+        tabId: 2,
+      }),
+    );
+    await w.env.webRequest.onBeforeRequest.fire(
+      details({
+        requestId: String(seq++),
+        url: `${VW_ORIGIN}/frame.html`,
+        type: 'sub_frame',
+        frameId: 5,
+        parentFrameId: 0,
+        documentUrl: `${VW_ORIGIN}/`,
+      }),
+    );
+    await script(w, MAIN);
+    await w.settle();
+    expect(w.env.behaviorChanged).toHaveLength(calls + 1);
   });
 });
 
