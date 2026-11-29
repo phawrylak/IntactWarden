@@ -16,7 +16,7 @@ pull requests and ships with the release it describes. Two tools send it
 | `developer-comments.en-US.md`, `developer-comments.pl.md` | Developer comments |
 | `privacy-policy.en-US.md` | Privacy policy, in English only; it must agree with [docs/privacy.md](../../docs/privacy.md) |
 | `screenshots.json`, `screenshots/*.png` | Screenshots, in this order, with English and Polish captions |
-| `versions/<version>/release-notes.en-US.md`, `release-notes.pl.md` | The version's release notes |
+| `versions/<version>/release-notes.en-US.md`, `release-notes.pl.md` | The version's release notes; the English ones are also the GitHub release's notes, without the paragraph that links to that GitHub release |
 | `versions/<version>/reviewer-notes.txt` | Notes for AMO's reviewer, in English, not public |
 
 ## Writing for AMO
