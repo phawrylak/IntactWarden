@@ -1,0 +1,12 @@
+IntactWarden 1.0.1 (1.0.0 was approved). Changes:
+- Release files are downloaded through the GitHub API asset endpoint (api.github.com, redirecting to release-assets.githubusercontent.com). Required GitHub host permissions are now api.github.com and release-assets.githubusercontent.com instead of github.com, objects, release-assets and raw.githubusercontent.com. raw.githubusercontent.com is still fetched (Bitwarden cloud config files at a pinned commit) without a permission: it sends CORS headers.
+- At each start it removes the 1.0.0 GitHub host permissions it no longer needs (permissions.remove); after an update it opens its setup page if api.github.com is not granted.
+- manifest.json is written in AMO's encoding, so the signed package matches the GitHub release byte for byte.
+- Fixes, no new features: https://github.com/phawrylak/IntactWarden/blob/v1.0.1/CHANGELOG.md
+
+Unchanged: it holds vault responses with webRequest.filterResponseData, hashes them and passes them on only if each hash is in a manifest built in the browser from the vendor's GitHub release. The release is only hashed, never executed. No remote code, telemetry, server or third-party code.
+
+SOURCE: attached to this version and on the release of the signed tag v1.0.1: https://github.com/phawrylak/IntactWarden/releases/tag/v1.0.1
+Build (Node 22.18+): npm ci --ignore-scripts && npm run build:ext && npm run package:ext gives extension/dist/intactwarden-1.0.1-firefox.zip, byte-identical to the upload.
+
+TEST: open https://vault.bitwarden.com/ (no account needed). It shows New build while the release downloads (about 45 MB), then reloads with a green Verified icon.
