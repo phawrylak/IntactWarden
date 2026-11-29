@@ -385,10 +385,13 @@ export function createFirefoxBackend(deps: FirefoxBackendDeps): FirefoxBackend {
 
   /**
    * Firefox serves scripts and stylesheets from its in-memory caches without any webRequest event
-   * (bug 1946348), so no filter sees them: a response let through unverified (Proceed once), or
-   * cached before this instance started (install, update, enable), could run again in a later
-   * document. handlerBehaviorChanged() drops those caches. A failure is logged and holds nothing
-   * up: every request is still checked.
+   * (bug 1946348), so no filter sees them. Protected responses are made no-store (the header
+   * guard), which keeps them out of those caches, but what was cached before this instance started
+   * (install, update, enable) could run again in a later document. handlerBehaviorChanged() drops
+   * those caches. Firefox carries out at most 20 calls in 10 minutes per extension and returns from
+   * the others without dropping anything or telling the caller, so after many calls a flush can
+   * lapse for up to 10 minutes. A failure is logged and holds nothing up: every request is still
+   * checked.
    */
   const dropMemoryCaches = async (): Promise<void> => {
     try {
@@ -600,8 +603,9 @@ export function createFirefoxBackend(deps: FirefoxBackendDeps): FirefoxBackend {
       });
       const answer = startFilter(rec);
       if (type === 'sub_frame') return answer;
-      // A top-level document's request goes on once the caches are dropped: nothing the document
-      // loads can come from them.
+      // A top-level document's request goes on once Firefox has handled the call that drops the
+      // caches (within its limit: dropMemoryCaches), so that what the document loads comes from
+      // the network or the HTTP cache, through a filter.
       return dropMemoryCaches().then(() => answer);
     }
     const doc = attribute(d);
