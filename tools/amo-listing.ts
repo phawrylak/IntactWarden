@@ -22,8 +22,9 @@
  * (a dry run), AMO returns those three rendered, and they are compared by their words alone.
  *
  * AMO counts every write against one budget: 3 a minute, 10 an hour, 24 a day. Writes go out one
- * every 21 s, and a run stops before it would pass 10, never between an upload and its caption;
- * running it again an hour later finishes what is left.
+ * every 21 s, and a run stops before it would pass 10, never between an upload and its caption,
+ * with exit code 3 (EXIT.later); running it again an hour later finishes what is left. The
+ * workflow amo-listing.yml runs it from a release tag and does that by itself.
  *
  * Only node: built-ins and the project's own modules; Node >= 22.18 runs this file directly.
  */
@@ -56,7 +57,8 @@ export const SCREENSHOTS_FILE = 'screenshots.json';
 export const SCREENSHOT_SIZE = {width: 1280, height: 800} as const;
 const MAX_IMAGE = 4 * 1024 * 1024;
 
-export const EXIT = Object.freeze({done: 0, refused: 1, usage: 2});
+/** `later`: AMO's hourly limit stopped the run; the same command an hour later finishes it. */
+export const EXIT = Object.freeze({done: 0, refused: 1, usage: 2, later: 3});
 
 export const USAGE = `usage: npm run amo:listing -- [--dry-run] v<major>.<minor>.<patch>
 
@@ -65,8 +67,8 @@ line with store/amo/ at the tag, once AMO serves that version, and checks the re
 --dry-run shows what would change and sends nothing. It needs no AMO key, but without the key
 the description, developer comments and privacy policy are compared by their words, so a change
 that only touches their formatting is not shown.
-AMO allows 10 changes an hour: a larger update stops part way, and running the same command again
-an hour later finishes it.
+AMO allows 10 changes an hour: a larger update stops part way (exit code 3), and running the same
+command again an hour later finishes it.
 The AMO API key comes from WEB_EXT_API_KEY and WEB_EXT_API_SECRET, for example:
   bws run -- npm run amo:listing -- v1.0.2
 `;
@@ -86,6 +88,8 @@ export interface Deps {
 
 /** A check failed or AMO refused a change. */
 export class Refusal extends Error {}
+/** AMO's rate limit stopped the run part way (EXIT.later). */
+class Later extends Refusal {}
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -385,7 +389,7 @@ class Amo {
   /** Stops the run, before sending anything more, unless `n` more writes fit in AMO's hour. */
   need(n: number): void {
     if (this.#sent + n > HOURLY_WRITES)
-      throw new Refusal(
+      throw new Later(
         `this run has sent ${this.#sent} of the ${HOURLY_WRITES} changes AMO allows an hour, so it stops here; run the same command again in an hour: it finishes what is left`,
       );
   }
@@ -417,7 +421,7 @@ class Amo {
           await this.#deps.sleep(wait);
           continue;
         }
-        throw new Refusal(
+        throw new Later(
           `AMO's rate limit stopped ${method} ${path || '.'} (it allows 10 changes an hour and 24 a day); run the same command again later: it finishes what is left`,
         );
       }
@@ -738,7 +742,7 @@ export async function main(argv: readonly string[], deps: Deps): Promise<number>
     return EXIT.done;
   } catch (e) {
     deps.stderr(`refused: ${e instanceof Error ? e.message : String(e)}\n`);
-    return EXIT.refused;
+    return e instanceof Later ? EXIT.later : EXIT.refused;
   }
 }
 

@@ -8,7 +8,8 @@ pull requests and ships with the release it describes. Two tools send it
   the release workflow runs it once the GitHub release is published.
 - `npm run amo:listing -- v<version>` brings the listing in line with the other files, once AMO has
   approved that version: the listing is shown to everyone at once and belongs to no version, so it
-  must not describe a version AMO does not serve yet.
+  must not describe a version AMO does not serve yet. The workflow `amo-listing.yml`, run by hand
+  from the tag, does the same on GitHub.
 
 | File | AMO field |
 |---|---|

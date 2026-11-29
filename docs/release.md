@@ -44,15 +44,17 @@ A release is one `MAJOR.MINOR.PATCH` version, one signed tag
    submitted: do not run publish-amo again (AMO refuses a second version with the same number), but
    set the notes from `store/amo/versions/<version>/` on the version's page in AMO's Developer Hub.
    The first version was submitted on AMO's website instead, with the listing text.
-5. **Update the listing** once AMO has approved the version:
-   `bws run -- npm run amo:listing -- v<version>`. It reads `store/amo/` at the tag, refuses while
-   AMO serves another version, sets the summary, description, developer comments and privacy policy
-   that changed, uploads new or changed screenshots, deletes the ones no longer listed, fixes their
-   order and captions, and then reads the listing back to check it. It sends one change every 21 s;
-   AMO allows 10 an hour, so a larger update stops part way, never between an upload and its
-   caption, and running the same command again an hour later finishes it. `--dry-run` shows what
-   would change: with the key it is exact; without it, the Markdown texts are compared by their
-   words, so a change that only touches formatting is not shown.
+5. **Update the listing** once AMO has approved the version: run `amo-listing.yml` from the tag
+   (Actions → amo-listing → Run workflow → "Use workflow from" → Tags → `v<version>`), or on the
+   maintainer's computer `bws run -- npm run amo:listing -- v<version>`. It reads `store/amo/` at
+   the tag, refuses while AMO serves another version, sets the summary, description, developer
+   comments and privacy policy that changed, uploads new or changed screenshots, deletes the ones no
+   longer listed, fixes their order and captions, and then reads the listing back to check it. It
+   sends one change every 21 s; AMO allows 10 an hour, so a larger update stops part way, never
+   between an upload and its caption, and running the same command again an hour later finishes it
+   (the workflow does that by itself, twice at most). `--dry-run` shows what would change: with the
+   key it is exact; without it, the Markdown texts are compared by their words, so a change that
+   only touches formatting is not shown.
 6. **Compare**: `gh workflow run store-diff.yml`, then smoke-test the live listing on the current
    Firefox ESR and the latest release. The repository variable `AMO_LISTED` gates manual runs too
    (the job is skipped while it is not `true`); it is set to `true` once AMO serves 1.0.1, the first
@@ -71,6 +73,8 @@ Nothing CI produces reaches the extension at runtime.
   source tarball and `SHA256SUMS`, attests both with GitHub build provenance, publishes the
   release with the version's English release notes from `store/amo/versions/<version>/`, and then
   submits it to AMO with `publish:amo`.
+- `amo-listing.yml` (run by hand from a `v*` tag): updates the AMO listing from `store/amo/` at
+  that tag with `amo:listing`, once AMO serves that version.
 - `store-diff.yml` (daily, once the repository variable `AMO_LISTED` is `true`): compares the
   package AMO serves with the attested release zip; only AMO's signature files may differ. AMO
   rewrites `manifest.json` when it signs a package, so the build writes it in AMO's encoding
@@ -86,23 +90,23 @@ Nothing CI produces reaches the extension at runtime.
 
 `tools/workflows.test.ts` enforces the workflow rules: no default token permissions, exact triggers
 and job permissions, actions pinned by commit SHA, `npm ci --ignore-scripts`, no secrets but the AMO
-API key in the one step that submits to AMO, no `pull_request_target`, and the order of the release
-steps.
+API key in the step that submits to AMO and in the one that updates the listing, no
+`pull_request_target`, and the order of the release steps.
 
 The release key, with every signing subkey, is on the maintainer's GitHub account and on
 keys.openpgp.org. The AMO API key (its JWT issuer and secret, from AMO's Developer Hub, "Manage API
-Keys") is stored on GitHub only as the secrets `AMO_API_KEY` and `AMO_API_SECRET` of the
-environment `amo` (Settings → Environments), whose deployment rule admits only tags matching `v*`,
-so no branch, pull request or other workflow can read it; the step that submits to AMO is the only
-one that does. The key can submit a version of any add-on of the account, and AMO can approve a
-listed version automatically, before a person reviews it, so the environment can also require the
-maintainer as a reviewer: each submission then waits for an approval in the run. For runs by hand the key is also
-kept in Bitwarden Secrets Manager (`WEB_EXT_API_KEY`, `WEB_EXT_API_SECRET`), read by a machine
-account limited to that project, with an expiring token; a key regenerated on AMO is replaced in
-both places. Once the repository is public, before the first tag: private vulnerability reporting,
-release immutability, a ruleset on `main` (changes only through pull requests, merged by squash once
-every `ci.yml` job is green; no force-push or deletion) and a ruleset on `v*` tags (only the
-maintainer creates, moves or deletes them).
+Keys") is stored on GitHub only as the secrets `AMO_API_KEY` and `AMO_API_SECRET` of the environment
+`amo` (Settings → Environments), whose deployment rule admits only tags matching `v*`, so no branch,
+pull request or other workflow can read it; only the step that submits to AMO and the one that
+updates the listing do. The key can submit a version of any add-on of the account, and AMO can
+approve a listed version automatically, before a person reviews it, so the environment can also
+require the maintainer as a reviewer: each run then waits for an approval. For runs by hand the key
+is also kept in Bitwarden Secrets Manager (`WEB_EXT_API_KEY`, `WEB_EXT_API_SECRET`), read by a
+machine account limited to that project, with an expiring token; a key regenerated on AMO is
+replaced in both places. Once the repository is public, before the first tag: private vulnerability
+reporting, release immutability, a ruleset on `main` (changes only through pull requests, merged by
+squash once every `ci.yml` job is green; no force-push or deletion) and a ruleset on `v*` tags (only
+the maintainer creates, moves or deletes them).
 
 ## Maintenance
 

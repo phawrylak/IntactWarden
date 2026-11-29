@@ -1,0 +1,62 @@
+# AMO listing update (docs/release.md, "Release checklist", step 5). Run it by hand from the
+# release tag once AMO has approved that version: Actions → amo-listing → Run workflow → "Use
+# workflow from" → Tags → v<version>.
+#
+# tools/amo-listing.ts brings the summary, the description, the developer comments, the privacy
+# policy and the screenshots in line with store/amo/ at the tag, refuses while AMO serves another
+# version, and reads the listing back to check it. AMO allows 10 changes an hour: a run that stops
+# at that limit (exit code 3) is run again an hour later, at most twice.
+#
+# The AMO API key is stored in the environment `amo` as AMO_API_KEY and AMO_API_SECRET; the
+# environment admits only `v*` tags, so a run from a branch is refused before the job starts
+# (docs/release.md, "Repository hardening").
+name: amo-listing
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: amo-listing
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  listing:
+    if: github.repository == 'phawrylak/IntactWarden'
+    runs-on: ubuntu-latest
+    # Three runs of a few minutes, an hour apart.
+    timeout-minutes: 150
+    environment: amo
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Install dependencies (no lifecycle scripts)
+        run: npm ci --ignore-scripts
+      - name: Update the AMO listing
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.AMO_API_KEY }}
+          WEB_EXT_API_SECRET: ${{ secrets.AMO_API_SECRET }}
+        # node itself, not npm run, which puts node_modules/.bin first on PATH.
+        run: |
+          for attempt in 1 2 3; do
+            code=0
+            node tools/amo-listing.ts "$GITHUB_REF_NAME" || code=$?
+            if [ "$code" -ne 3 ] || [ "$attempt" -eq 3 ]; then
+              exit "$code"
+            fi
+            echo "AMO's hourly limit: the rest follows in an hour"
+            sleep 3660
+          done
