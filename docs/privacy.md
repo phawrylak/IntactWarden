@@ -84,12 +84,12 @@ report them privately as [SECURITY.md](../SECURITY.md) describes. Every endpoint
 before a version that contacts it is released ([release checklist](release.md#release-checklist)),
 and changes to this policy are listed here with the date they take effect.
 
-- 2026-11-29, version 1.0.2: if you set a waiting time for new releases, IntactWarden asks GitHub
-  again about a new release while it is held, stores when GitHub published each release built in
-  your browser, when it last checked it and whether it found it gone, and stores for 30 days the
-  releases you chose to open within that time (in private windows, in memory only, until the last
-  one closes). It also stores whether GitHub marked a release immutable the first time this browser
-  saw it. A release download is given as about 40–60 MB (a Vaultwarden release is about
+- 2026-11-29, version 1.0.2: IntactWarden stores when GitHub published each release built in your
+  browser, when it last checked it, and whether GitHub marked it immutable the first time this
+  browser saw it. If you set a waiting time for new releases, it also asks GitHub again about a new
+  release while it is held, stores whether it found it gone, and stores for 30 days the releases
+  you chose to open within that time (in private windows, in memory only, until the last one
+  closes). A release download is given as about 40–60 MB (a Vaultwarden release is about
   42 MB, a Bitwarden one up to about 56 MB).
 - 2026-11-28, version 1.0.1: release files are downloaded through `api.github.com`, so `github.com`
   and `objects.githubusercontent.com` are no longer contacted. IntactWarden needs access to two
