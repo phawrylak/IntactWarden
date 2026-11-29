@@ -832,7 +832,7 @@
     "message": "Alerts"
   },
   "options_deep_verify_intro": {
-    "message": "When a site runs a release IntactWarden does not have yet, your browser downloads it from GitHub (about 40–50 MB) and builds the manifest itself."
+    "message": "When a site runs a release IntactWarden does not have yet, your browser downloads it from GitHub (about 50–60 MB) and builds the manifest itself."
   },
   "options_heading": {
     "message": "IntactWarden settings"

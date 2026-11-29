@@ -127,8 +127,8 @@ this browser only.
 ## New releases and deep verify
 
 IntactWarden compares each file with a list of expected hashes, the **manifest**, built from the
-GitHub release. The first visit to a vault release downloads that release from GitHub once
-(40–50 MB) and your browser builds the manifest from it: this is **deep verify**. Later visits use
+GitHub release. The first visit to a vault release downloads that release from GitHub once (about
+50–60 MB) and your browser builds the manifest from it: this is **deep verify**. Later visits use
 the stored manifest. Nothing from the vault's server goes into a manifest. What goes to GitHub, and
 how to refuse it: [privacy policy](privacy.md#network-requests).
 

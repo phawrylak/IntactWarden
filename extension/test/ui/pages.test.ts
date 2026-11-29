@@ -306,7 +306,7 @@ describe('Options when only the server list fails to load', () => {
         ? {ok: true, value: DEFAULT_SETTINGS}
         : {ok: false, error: 'internal-error'};
     const {app} = await openPage('options', {current: answer});
-    expect(app.textContent).toContain('your browser downloads it from GitHub (about 40–50 MB)');
+    expect(app.textContent).toContain('your browser downloads it from GitHub (about 50–60 MB)');
     expect(app.textContent).toContain('The trust data could not be loaded.');
   });
 });
