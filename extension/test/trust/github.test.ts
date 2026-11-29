@@ -30,6 +30,7 @@ describe('GitHub REST client', () => {
     expect(r.k).toBe('ok');
     if (r.k !== 'ok') return;
     expect(r.value.tag).toBe('v2026.11.0');
+    expect(r.value.immutable).toBe(false);
     expect(r.value.assets.find(x => x.name === a.asset)).toEqual({
       id: emuAssetId(VW_REPO_ID, 'v2026.11.0', a.asset),
       name: a.asset,
@@ -224,5 +225,15 @@ describe('reduceRelease', () => {
       ['f', null, false],
     ]);
     expect(reduceRelease({tag_name: 1, assets: []})).toBeNull();
+  });
+
+  it('reads immutable as true only when GitHub reports true', () => {
+    const immutable = (value: unknown): boolean | undefined =>
+      reduceRelease({tag_name: 't', assets: [], immutable: value})?.immutable;
+    expect(immutable(true)).toBe(true);
+    expect(immutable(false)).toBe(false);
+    expect(immutable(undefined)).toBe(false);
+    expect(immutable('true')).toBe(false);
+    expect(immutable(1)).toBe(false);
   });
 });

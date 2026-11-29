@@ -50,19 +50,20 @@ popup: the state, the site, the release it runs and what to do, such as **Recove
 **Details** button shows where the code comes from (release, commit, release file hash), what was
 checked and what is not; the bell opens **Alerts and incidents** and the gear opens Settings. From
 the popup's details, **All files and headers** opens the Details page, which lists every file with
-its expected and observed hash; **Copy redacted report** copies that list without the part of each
-address after `?` or `#`.
+its expected and observed hash, and marks the GitHub release as an immutable release when GitHub
+says its files and tag can no longer change; **Copy redacted report** copies that list without the
+part of each address after `?` or `#`.
 
 ### Amber: not proven
 
 | State | Meaning | What to do |
 |---|---|---|
 | New build | The site runs a release IntactWarden does not have yet; your browser is fetching it from GitHub | Wait; the page reloads by itself |
-| Build not verified | No GitHub release explains the build: it is unpublished, custom or cannot be downloaded. On the Bitwarden cloud it can be a release not yet on GitHub, which IntactWarden cannot tell apart from a build served only to you | Blocked, with **Retry** and **Proceed once** ([blocked pages](#when-a-page-is-blocked)) |
+| Build not verified | No GitHub release explains the build (unpublished, custom or it cannot be downloaded), or the release is too old: below the [minimum version](#minimum-versions), or on the Bitwarden cloud older than one this browser already saw there | Blocked ([blocked pages](#when-a-page-is-blocked)). On your own server, **Retry** or **Proceed once**; on the Bitwarden cloud, stop and try again later |
 | Unverified page on this site | Another open page of the site runs code nobody verified, and could control this tab | Close that page and any tab it opened, then reload |
 | Third-party code | The page wants a payment script that no release contains | See [paying Bitwarden](#paying-bitwarden) |
 | Server stylesheet not accepted | A Vaultwarden server's own stylesheet does more than hide standard elements; it is replaced with an empty one | Ask the admin ([generated pages](#pages-your-server-generates)) |
-| Older build | Older than the newest build this browser has seen on the site; allowed | Usually a cache that is behind; on your own server, upgrade |
+| Older build | Your own server serves a build older than the newest one this browser has seen there; allowed. On the Bitwarden cloud an older build is Build not verified instead | Usually a cache that is behind; otherwise upgrade the server |
 | Recovering | The page matches its release, but an alert for the site is still open | Work through the [recovery checklist](#alerts-and-recovery) |
 
 ### Red: evidence of an attack, or no check
@@ -70,7 +71,7 @@ address after `?` or `#`.
 | State | Meaning | What to do |
 |---|---|---|
 | Mismatch | Code on this page differs from its GitHub release, or the server did something the release never does (extra code, a redirect). The popup names the cause | **Do not type secrets.** Follow the [recovery checklist](#alerts-and-recovery) |
-| Disputed | GitHub now shows another checksum or tag for this release than the one this browser recorded | **Do not type secrets.** Please [report it](#troubleshooting-and-reporting) |
+| Disputed | GitHub now shows another checksum or tag for this release than the one this browser recorded, or no longer marks it immutable | **Do not type secrets.** Please [report it](#troubleshooting-and-reporting) |
 | Protection lost | IntactWarden could not check this page: a file could not be checked in time, site access was removed, or IntactWarden restarted | Reload with Ctrl+Shift+R and grant access if asked |
 
 ## When a page is blocked
@@ -79,15 +80,31 @@ A blocked page never ran. It shows the state, the address and the hashes, with *
 **Retry**.
 
 - **Mismatch, Disputed, Protection lost:** no way past other than turning IntactWarden off.
-- **Build not verified:** if fetching the release failed, **Retry** asks GitHub again and loads the
-  page once the release is checked. Otherwise tick the confirmation and choose **Proceed once**: it
-  loads exactly this page once, in this tab, and logs it. A modified server looks the same as an
-  unpublished build, so proceed only if you trust whoever runs the server.
+- **Build not verified on the Bitwarden cloud:** this is unusual. GitHub normally has a release
+  before the cloud runs it, and the cloud does not go back to older builds, so IntactWarden cannot
+  tell this build apart from one served only to you. There is no way past it: stop, use the
+  Bitwarden apps for now and try again later. If fetching the release failed, **Retry** asks GitHub
+  again.
+- **Build not verified on your own server:** if fetching the release failed, **Retry** asks GitHub
+  again and loads the page once the release is checked. Otherwise tick the confirmation and choose
+  **Proceed once**: it loads exactly this page once, in this tab, and logs it. A modified server
+  looks the same as an unpublished build, so proceed only if you trust whoever runs the server. For
+  a release below the minimum version, upgrade the server; until then **Proceed once** is the
+  admin's way in.
 - **New build:** the page shows the download and reloads by itself. If that fails for 10 minutes,
   it becomes Build not verified.
 - **Not covered:** always blocked ([generated pages](#pages-your-server-generates)).
 
 A payment script or a rejected server stylesheet is blocked on its own; the page keeps working.
+
+### Minimum versions
+
+Old releases can have flaws that are fixed and publicly known by now, so each IntactWarden version
+blocks web vault releases older than a minimum, as Build not verified, even when they match their
+GitHub release. On the Bitwarden cloud the minimum is the release of the month three months before
+that IntactWarden version came out; on your own server, Bitwarden or Vaultwarden, the release of the
+month twelve months before. Release numbers start with the year and month (`2026.8.0`), and every
+IntactWarden release raises both minimums.
 
 ## Alerts and recovery
 
@@ -110,10 +127,16 @@ this browser only.
 ## New releases and deep verify
 
 IntactWarden compares each file with a list of expected hashes, the **manifest**, built from the
-GitHub release. The first visit to a vault release downloads that release from GitHub once
-(40–50 MB) and your browser builds the manifest from it: this is **deep verify**. Later visits use
+GitHub release. The first visit to a vault release downloads that release from GitHub once (about
+40–60 MB) and your browser builds the manifest from it: this is **deep verify**. Later visits use
 the stored manifest. Nothing from the vault's server goes into a manifest. What goes to GitHub, and
 how to refuse it: [privacy policy](privacy.md#network-requests).
+
+Deep verify of one release makes 3 requests to the GitHub API, which allows 60 an hour per network
+address without an account: the release, the commit of its tag and the release file. Vaultwarden
+tags need a fourth, for the tag itself. The Bitwarden cloud's three configuration files come from
+`raw.githubusercontent.com`, which does not count. `vault.bitwarden.com` and `vault.bitwarden.eu`
+each need their own deep verify of a release. Stored manifests need no request.
 
 ## Paying Bitwarden
 
@@ -152,8 +175,8 @@ Tabs opened before you added the server show Protection lost until a forced relo
 - **A build from source** (built, forked or patched) is never green: Build not verified, or Mismatch
   if it names a published release, because it then looks exactly like a tampered copy.
 - **Distribution packages** that ship the upstream release file (Alpine, FreeBSD) should verify;
-  those that rebuild it (Arch Linux, NixOS) do not. For green, point `WEB_VAULT_FOLDER` at the
-  unpacked upstream `bw_web_v<version>.tar.gz`.
+  those that rebuild it (Arch Linux, NixOS) give Mismatch, and the blocked page points here. For
+  green, point `WEB_VAULT_FOLDER` at the unpacked upstream `bw_web_v<version>.tar.gz`.
 
 ### Reverse proxies
 
@@ -191,8 +214,10 @@ More: [security model](security.md).
 | Problem | What to do |
 |---|---|
 | A "!" badge on every site | Site access was revoked: **Setup checklist** → **Grant access** |
-| New build does not go away | GitHub cannot be reached, or its limit of 60 requests an hour per network address is used up. After 10 minutes the page becomes Build not verified, with **Retry**. **Settings** → **Deep verify and trust data** shows the limit |
-| Build not verified on a site that verified before | The new release may not be on GitHub yet. Choose **Retry** later rather than **Proceed once** |
+| New build does not go away | GitHub cannot be reached, or its limit of 60 API requests an hour per network address is used up ([what deep verify costs](#new-releases-and-deep-verify)). Until GitHub resets the limit, within the hour, IntactWarden sends it no request. After 10 minutes the page becomes Build not verified, with **Retry**; it works again once the limit is reset. **Settings** → **Deep verify and trust data** shows the limit |
+| New build keeps waiting for GitHub's limit at work, school, on a mobile network or a VPN | Behind a large NAT many people share one network address, and with it the limit, also with other programs that use the GitHub API. Try again later or from another network; vaults whose release this browser already checked are not affected |
+| Build not verified on a site that verified before | On the Bitwarden cloud this is unusual: stop, use the Bitwarden apps and try again later. On your own server the new release may not be on GitHub yet: choose **Retry** later rather than **Proceed once** |
+| Build not verified on your own server after IntactWarden updated | Its release is now below the [minimum version](#minimum-versions): upgrade the server |
 | Protection lost after an update, or after two very quick reloads | Reload once more |
 | Mismatch for one file right after you pressed **Stop** | A stopped load can cut a file short. Reload; if Mismatch returns, treat it as an attack |
 | Mismatch or Protection lost after a proxy change | See [reverse proxies](#reverse-proxies) |

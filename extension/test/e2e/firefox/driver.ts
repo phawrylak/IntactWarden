@@ -8,6 +8,8 @@
  * - geckodriver runs with `--allow-system-access`: current Marionette refuses every
  *   command in a privileged browsing context, and extension pages are privileged. Nothing else
  *   uses it except `consoleMessages()` (chrome context, diagnostics only).
+ * - A scenario can have the browser load URLs in its first tab before the add-on is installed
+ *   (`install`'s `visit`), as a user who visited a site before installing IntactWarden.
  * - The control tab is the onboarding page the extension opens at install;
  *   `extensions.webextensions.uuids` fixes the add-on's UUID so its URLs are known. Every page →
  *   background message is sent from that extension page with `browser.runtime.sendMessage`,
@@ -65,6 +67,8 @@ export interface RealFirefoxOptions {
    * extension's console calls); one file per install, named by `logName`. Default: discarded.
    */
   readonly logDir?: string;
+  /** Preferences for every profile, over e2ePrefs; a scenario's own prefs win. */
+  readonly prefs?: Readonly<Record<string, string | number | boolean>>;
 }
 
 /** Profile preferences of the e2e browser. */
@@ -338,6 +342,8 @@ export class RealFirefox implements E2EDriver {
   /** The log file of the current install, when logDir is set. */
   logFile: string | null = null;
   #control = '';
+  /** The window that loaded the `visit` URLs before the add-on was installed. */
+  #visited: string | null = null;
   readonly #handles = new Map<number, string>();
 
   constructor(options: RealFirefoxOptions) {
@@ -352,12 +358,12 @@ export class RealFirefox implements E2EDriver {
   async install(
     pkg: PackageKind,
     prefs: Readonly<Record<string, string | number | boolean>> = {},
+    visit: readonly string[] = [],
   ): Promise<void> {
     const options = new firefox.Options().setBinary(this.#options.firefoxBin);
     if (this.#options.headless !== false) options.addArguments('-headless');
-    for (const [k, v] of Object.entries({...e2ePrefs(this.#options.proxyPort), ...prefs})) {
-      options.setPreference(k, v);
-    }
+    const all = {...e2ePrefs(this.#options.proxyPort), ...this.#options.prefs, ...prefs};
+    for (const [k, v] of Object.entries(all)) options.setPreference(k, v);
     options.setAcceptInsecureCerts(true);
     // Marionette refuses every command in a privileged browsing context (extension pages are
     // one) unless system access is allowed; the control tab is an extension page.
@@ -377,6 +383,9 @@ export class RealFirefox implements E2EDriver {
       .build()) as Driver;
     await this.#d.manage().setTimeouts({script: 120_000, pageLoad: 120_000});
     this.#handles.clear();
+    // No add-on yet: these loads go into Firefox's caches as they would for any user.
+    this.#visited = visit.length > 0 ? await this.#d.getWindowHandle() : null;
+    for (const url of visit) await this.#d.get(url);
     const before = new Set(await this.#d.getAllWindowHandles());
     await this.#d.installAddon(this.#options.packages[pkg], true);
     // The control tab is the onboarding page the extension opens by itself at install
@@ -390,6 +399,17 @@ export class RealFirefox implements E2EDriver {
       await new Promise(res => setTimeout(res, 250));
     }
     await this.#grantRequiredHosts();
+  }
+
+  async visitedTab(): Promise<number> {
+    if (this.#visited === null) throw new Error('firefox: nothing was loaded before the install');
+    await this.#d.switchTo().window(this.#visited);
+    const origin = new URL(await this.#d.getCurrentUrl()).origin;
+    const tabs = await this.#api<{id?: number; url?: string}[]>(['tabs', 'query'], {});
+    const ids = tabs.filter(t => t.url?.startsWith(`${origin}/`) === true).map(t => t.id!);
+    if (ids.length !== 1) throw new Error(`firefox: ${ids.length} tabs show ${origin}`);
+    this.#handles.set(ids[0]!, this.#visited);
+    return ids[0]!;
   }
 
   /** The new window handle that shows `page` of the extension (opened by the extension). */
@@ -674,6 +694,17 @@ export class RealFirefox implements E2EDriver {
     await this.#inTab(tab);
     const {By, until} = webdriver;
     await (await this.#d.wait(until.elementLocated(By.css(selector)), 15_000)).click();
+  }
+
+  async pageStyle(tab: number, property: string): Promise<string> {
+    await this.#inTab(tab);
+    const value = await this.#d.executeScript<string | null>(
+      'const root = document.documentElement;' +
+        'return root && getComputedStyle(root).getPropertyValue(arguments[0]).trim();',
+      property,
+    );
+    if (value === null) throw new Error(`firefox: tab ${tab} shows a document without a root`);
+    return value;
   }
 
   async mark(tab: number, marker: string): Promise<void> {

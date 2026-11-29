@@ -15,6 +15,7 @@ export const USER_DOCS = {
   'not-proven': 'guide.md#what-intactwarden-does-not-prove',
   'check-it-yourself': 'security.md#check-it-yourself',
   'own-server': 'guide.md#your-own-server',
+  'which-builds': 'guide.md#which-builds-verify',
 } as const;
 
 /** The linked pages. */

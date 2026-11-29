@@ -39,6 +39,7 @@ import {
   type IncidentRecord,
   type ItemRecord,
   type LoadedCore,
+  type LocalPin,
   type Observation,
   type Origin,
   type OriginAlert,
@@ -62,7 +63,7 @@ import {createSessionStore, type SessionStore} from '../platform/storage.ts';
 import type {Ext} from '../platform/webext.ts';
 import {bindDocument} from '../policy/bind.ts';
 import {classifyServerPath} from '../policy/classify.ts';
-import {decisionFor, evaluateSession, meetsAlert} from '../policy/evaluate.ts';
+import {decisionFor, evaluateSession, meetsAlert, offersProceedOnce} from '../policy/evaluate.ts';
 import {headerGuard} from '../policy/headerGuard.ts';
 import {taintSourceClass} from '../policy/taint.ts';
 import {decideUnknownBuild} from '../policy/unknownBuild.ts';
@@ -883,7 +884,9 @@ class EngineImpl implements EngineRuntime {
     core: LoadedCore,
     retro: boolean,
   ): Promise<void> {
-    const b = {...binding, retro};
+    // A rollback is judged against the builds seen before this document bound, never again later.
+    const rollback = this.#alerts.isRollback(s.origin, binding.version);
+    const b = {...binding, retro, ...(rollback ? {rollback: true as const} : {})};
     // The binding becomes visible together with the retro results, in one synchronous step: an
     // evaluation in between would see recorded items under a bound document (an engine fault that
     // R6 keeps for the document's life).
@@ -920,6 +923,7 @@ class EngineImpl implements EngineRuntime {
       allowances?.proceedOnce.includes(s.docSha256)
     ) {
       await this.#allow.consumeProceedOnce(s.tab, s.docSha256);
+      this.#d.backend.letThrough();
       await this.#incident(s, 'proceed-once', ev);
     }
     if (d.act !== 'block') {
@@ -1767,7 +1771,9 @@ class EngineImpl implements EngineRuntime {
         originAlert: this.#alerts.get(s.origin),
         engineHealthy: !this.#startFailed,
         permissionGranted: po?.granted ?? false,
-        rollback: s.binding !== null && this.#alerts.isRollback(s.origin, s.binding.version),
+        rollback: s.binding?.rollback === true,
+        // An origin no longer registered is PROTECTION_LOST anyway; the stricter rules apply.
+        deploymentKind: po?.deployment.kind ?? 'cloud',
       });
     } catch (e) {
       // Building the input threw (R1): this catch is what still publishes PROTECTION_LOST.
@@ -1777,7 +1783,7 @@ class EngineImpl implements EngineRuntime {
         reasons: ['internal-error'],
         flags: [],
         action: 'deny',
-        denial: {state: 'PROTECTION_LOST', reasons: ['internal-error']},
+        denial: {state: 'PROTECTION_LOST', reasons: ['internal-error'], proceedOnce: false},
         alert: null,
         unverifiedCode: s.unverifiedCode === 'ran' ? 'ran' : 'unchecked',
         newRed: s.state !== 'PROTECTION_LOST',
@@ -2104,6 +2110,7 @@ class EngineImpl implements EngineRuntime {
     const top = live.find(s => s.topLevel) ?? live[0];
     if (top === undefined) return null;
     const docs = [];
+    const pins = (await this.#d.trust.pins().catch(() => null))?.pins ?? [];
     for (const s of live) {
       const core = await this.#coreFor(s);
       const b = s.binding;
@@ -2114,6 +2121,7 @@ class EngineImpl implements EngineRuntime {
         serverStyles: s.serverStyles,
         coreSha256: b?.coreSha256 ?? null,
         dispute: release?.k === 'disputed' ? release : null,
+        immutable: pinnedImmutable(pins, core),
       });
     }
     return {tab, origin: top.origin, docs};
@@ -2130,8 +2138,8 @@ class EngineImpl implements EngineRuntime {
     if (inc.state === 'NEW_BUILD') {
       const s = this.#sessions.all().find(x => x.incidentId === incidentId && x.blocked);
       const po = this.#d.registry.lookup(inc.origin);
-      // The page of a NEW_BUILD denial shows BUILD_UNVERIFIED, with "Proceed once", once a reload
-      // would get it (a failed deep verify, the give-up time).
+      // The page of a NEW_BUILD denial shows BUILD_UNVERIFIED (with "Proceed once" on a
+      // self-hosted server) once a reload would get it (a failed deep verify, the give-up time).
       const now = this.#deniedNow(s, po);
       if (now === 'reload') reload = true;
       else if (now !== null) {
@@ -2156,9 +2164,10 @@ class EngineImpl implements EngineRuntime {
     }
     // Build not verified because deep verify of the release the document named failed, or is
     // still retried in the background: Retry on the page asks GitHub for it again at once (a user
-    // deep verify ignores a stored failure and joins a running job) before it loads the page.
+    // deep verify ignores a stored failure and joins a running job) before it loads the page. Not
+    // for a release below the minimum version, which stays denied whatever GitHub has.
     let release: ReleaseKey | null = null;
-    if (state === 'BUILD_UNVERIFIED') {
+    if (state === 'BUILD_UNVERIFIED' && !reasons.includes('below-minimum')) {
       const s = this.#sessions.all().find(x => x.incidentId === incidentId && x.blocked);
       const po = this.#d.registry.lookup(inc.origin);
       const key = s === undefined || po === null ? null : hintedKey(s, po);
@@ -2174,15 +2183,17 @@ class EngineImpl implements EngineRuntime {
       const release = ref === undefined ? null : this.#d.trust.releaseState(ref);
       dispute = release?.k === 'disputed' ? (release.evidence ?? null) : null;
     }
+    const protectedOrigin = this.#d.registry.lookup(inc.origin);
     return {
       incidentId,
       origin: inc.origin,
+      app: protectedOrigin?.app ?? null,
       path: inc.path,
       state,
       reasons,
       expected: inc.expected,
       observed: inc.observed,
-      canProceedOnce: stateRow(state).proceed_once === true,
+      canProceedOnce: offersProceedOnce(state, protectedOrigin?.deployment.kind ?? 'cloud'),
       retry: state === 'NEW_BUILD',
       ...(reload ? {reload: true} : {}),
       ...(release !== null ? {release} : {}),
@@ -2426,6 +2437,20 @@ class Deferred {
 
 function isRed(state: SessionRec['state']): boolean {
   return stateRow(state).colour === 'red';
+}
+
+/** GitHub marked the release of `core` immutable when this browser pinned its asset. */
+function pinnedImmutable(pins: readonly LocalPin[], core: LoadedCore | null): boolean {
+  if (core === null) return false;
+  const {source, artifact} = core.core;
+  return pins.some(
+    p =>
+      p.kind === 'release-asset' &&
+      p.immutable === true &&
+      `https://github.com/${p.repo}`.toLowerCase() === source.repo.toLowerCase() &&
+      p.tag === source.tag &&
+      p.asset === artifact.name,
+  );
 }
 
 /** The release of a deep verify the engine started (#inflight, #retrying). */

@@ -242,7 +242,10 @@ export type ReleaseFailure =
   | 'digest-mismatch'
   /** The builder refused the asset (see `detail`). */
   | 'build-refused'
-  /** GitHub now reports a different digest, size, tag commit or tag object than the pin. */
+  /**
+   * GitHub now reports a different digest, size, tag commit or tag object than the pin, or a
+   * release pinned as immutable as not immutable.
+   */
   | 'disputed'
   /** Transient: network error or timeout. */
   | 'network'
@@ -257,7 +260,7 @@ export type ReleaseFailure =
    */
   | 'limit-reached';
 
-export type DisputeReason = 'pin-changed' | 'tag-moved';
+export type DisputeReason = 'pin-changed' | 'tag-moved' | 'immutable-lost';
 
 /** Why a release failed in detail: a builder refusal. */
 export type ReleaseDetail = BuildRefusal;
@@ -289,7 +292,7 @@ export type ReleaseState =
 /**
  * What GitHub contradicted: the value this browser recorded in the pin and the one GitHub reports
  * now (the asset sha256 for `pin-changed`; for `tag-moved` the tag commit, or with the same
- * commit the tag object). Shown on the blocked
+ * commit the tag object; GitHub's `immutable` field for `immutable-lost`). Shown on the blocked
  * page of a denied document and on the details page of one that stays open.
  */
 export interface DisputeEvidence {
@@ -374,6 +377,11 @@ export interface ReleaseAssetPin {
   readonly asset: string;
   readonly sha256: Sha256Hex;
   readonly size: number;
+  /**
+   * GitHub marked the release immutable when this browser pinned it. Absent (pins stored before
+   * this field, or a release that was not immutable) means false.
+   */
+  readonly immutable?: boolean;
   /** First seen by this browser (TOFU). */
   readonly source: 'local';
 }
@@ -778,6 +786,11 @@ export interface Binding {
   readonly boundAt: EpochMs;
   /** Bound after the fact (flag RETRO). */
   readonly retro: boolean;
+  /**
+   * When it bound, the origin had served a newer version before (lastSeen): decided once, so a
+   * newer build another tab sees later does not turn an open document into a rollback.
+   */
+  readonly rollback?: true;
 }
 
 export type DocClass =
@@ -1124,6 +1137,8 @@ export interface DetailsView {
     readonly coreSha256: Sha256Hex | null;
     /** The bound release's dispute, when GitHub contradicts its pin. */
     readonly dispute: Extract<ReleaseState, {k: 'disputed'}> | null;
+    /** GitHub marked the bound release immutable when this browser pinned it. */
+    readonly immutable: boolean;
   }[];
 }
 
@@ -1159,12 +1174,17 @@ export type NewIncident = Omit<IncidentRecord, 'id' | 'at'>;
 export interface BlockedView {
   readonly incidentId: string;
   readonly origin: Origin;
+  /**
+   * The app of the site, null once it is no longer protected. A Vaultwarden Mismatch adds a hint
+   * for a server whose web vault a distribution rebuilt.
+   */
+  readonly app: AppId | null;
   readonly path: string;
   readonly state: VerdictState;
   readonly reasons: readonly string[];
   readonly expected: Sha256Hex | null;
   readonly observed: Sha256Hex | null;
-  /** BUILD_UNVERIFIED and other rows with `proceed_once`. */
+  /** BUILD_UNVERIFIED (rows with `proceed_once`) on a self-hosted server; never on the cloud. */
   readonly canProceedOnce: boolean;
   /** NEW_BUILD: the page shows the deep verify, polls and reloads once the build is known. */
   readonly retry: boolean;
@@ -1267,8 +1287,13 @@ export interface EvaluateInput {
   readonly originAlert: OriginAlert | null;
   readonly engineHealthy: boolean;
   readonly permissionGranted: boolean;
-  /** lastSeen says this origin served a newer version before (ROLLBACK). */
+  /**
+   * The document's binding is a rollback (Binding.rollback): ROLLBACK on a self-hosted server,
+   * BUILD_UNVERIFIED `rollback` on the Bitwarden cloud.
+   */
   readonly rollback: boolean;
+  /** The origin's deployment: the minimum version, the rollback rule and "Proceed once" follow it. */
+  readonly deploymentKind: 'cloud' | 'self-hosted';
 }
 
 /** What happens to the session's document now. */
@@ -1282,9 +1307,14 @@ export interface Evaluation {
   /**
    * The row that denies the document and its reasons: the top state's, or a stricter one below it
    * (a NEW_BUILD document while a taint source makes the top CO_RESIDENT_UNVERIFIED). The decision,
-   * the incident and the blocked page follow it. null when the document is allowed.
+   * the incident and the blocked page follow it. `proceedOnce`: a "Proceed once" allowance for the
+   * document releases it (offersProceedOnce). null when the document is allowed.
    */
-  readonly denial: {readonly state: VerdictState; readonly reasons: readonly string[]} | null;
+  readonly denial: {
+    readonly state: VerdictState;
+    readonly reasons: readonly string[];
+    readonly proceedOnce: boolean;
+  } | null;
   /** Origin alert to raise (red states with evidence), if any. */
   readonly alert: {
     readonly state: VerdictState;

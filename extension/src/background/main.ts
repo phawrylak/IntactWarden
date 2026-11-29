@@ -54,6 +54,7 @@ export async function main(): Promise<void> {
     now,
     whenReady,
     lookup: origin => registry.lookup(origin),
+    protectedOrigins: () => registry.protectedOrigins(),
   });
   const tabSink = createActionController(ext, registry);
   const engine = createEngine({
@@ -76,7 +77,10 @@ export async function main(): Promise<void> {
   const started = backend.start(engine);
   trust.onReleaseKnown(refs => void engine.releaseKnown(refs));
   trust.onReleaseDisputed((key, reason) => void engine.releaseDisputed(key, reason));
-  registry.onChange(o => void engine.originsChanged(o));
+  registry.onChange(o => {
+    backend.originsChanged(o);
+    void engine.originsChanged(o);
+  });
   await settings.ready();
   await engine.start();
   await started;

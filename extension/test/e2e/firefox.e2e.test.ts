@@ -9,6 +9,7 @@ import {join} from 'node:path';
 import {afterAll, beforeAll, describe, it} from 'vitest';
 import {
   E2E_ENABLED,
+  E2E_PREFS,
   RESULTS_DIR,
   FIREFOX_BIN,
   GECKODRIVER_BIN,
@@ -57,14 +58,16 @@ describe.runIf(E2E_ENABLED)('e2e: official Firefox, temporary add-on, fixture se
       packages: PACKAGES,
       proxyPort: net.proxy.port,
       logDir: join(RESULTS_DIR, 'firefox-logs'),
+      prefs: E2E_PREFS,
     });
   });
 
   afterAll(async () => {
-    const refused = net?.refused.length
-      ? `proxy refused: ${[...new Set(net.refused)].join(', ')}`
-      : '';
-    writeResults(results, refused);
+    const notes = [
+      ...(Object.keys(E2E_PREFS).length > 0 ? [`prefs ${JSON.stringify(E2E_PREFS)}`] : []),
+      ...(net?.refused.length ? [`proxy refused: ${[...new Set(net.refused)].join(', ')}`] : []),
+    ];
+    writeResults(results, notes.join('; '));
     await driver?.uninstall();
     await net?.close();
     await fx?.close();
@@ -76,7 +79,7 @@ describe.runIf(E2E_ENABLED)('e2e: official Firefox, temporary add-on, fixture se
       const started = Date.now();
       driver.logName = s.id;
       try {
-        await driver.install(s.pkg, s.prefs);
+        await driver.install(s.pkg, s.prefs, s.visitBeforeInstall?.(fx));
         const evidence = await s.run(driver, fx);
         results.push({id: s.id, title: s.title, ok: true, evidence, ms: Date.now() - started});
       } catch (e) {

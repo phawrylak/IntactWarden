@@ -18,7 +18,14 @@ A release is one `MAJOR.MINOR.PATCH` version, one signed tag
    ([in this shape](../store/amo/README.md#writing-release-notes)) and notes for the reviewer in
    `store/amo/versions/<version>/`, and any change to the listing (summary, description, developer
    comments, screenshots and captions, AMO's copy of the privacy policy). A changed summary starts
-   AMO's content review.
+   AMO's content review. Raise the minimum web vault versions in
+   `extension/src/policy/minimumVersion.ts` for that date: the Bitwarden cloud's to the month three
+   months before it, the self-hosted one to the month twelve months before (release in 2026-11:
+   `2026.8.0` and `2025.11.0`). `minimumVersion.test.ts` fails until they match the newest dated
+   CHANGELOG entry. The releases the tests run against (the Bitwarden and Vaultwarden 2026.10.1
+   corpora in `fixtures/corpora`, which the end-to-end sites are built from) must stay at or above
+   the minimums: pin newer ones before a release would raise the cloud's past them (a release dated
+   2027-02 or later); `minimumVersion.test.ts` checks the corpora.
 2. **Merge** the pull request once `ci.yml` is green, then push the signed, annotated tag
    `v<version>` on `main`.
 3. **Build, attest and publish** with `release-extension.yml`: it publishes the GitHub release,
@@ -54,7 +61,8 @@ Nothing CI produces reaches the extension at runtime.
 
 - `ci.yml` (pushes and pull requests to `main`): lint, typecheck, unit tests and link check on Node
   22 and 24; two builds that must be byte-identical; the corpus tests; the end-to-end suite in each
-  pinned Firefox.
+  pinned Firefox (the latest release, the minimum ESR and the newest beta), and once more in the
+  latest release with the navigation script cache that Nightly turns on.
 - `release-extension.yml` (a `v*` tag): requires an annotated tag on `main`, equal to the package
   version, signed by the release key (`RELEASE_KEY_FPR`). It builds twice and compares, adds the
   source tarball and `SHA256SUMS`, attests both with GitHub build provenance and publishes the
@@ -63,6 +71,12 @@ Nothing CI produces reaches the extension at runtime.
   package AMO serves with the attested release zip; only AMO's signature files may differ. AMO
   rewrites `manifest.json` when it signs a package, so the build writes it in AMO's encoding
   (`serializeManifest` in `extension/build/manifest.ts`).
+- `cloud-canary.yml` (daily): `tools/cloud-canary.ts` reads the version `vault.bitwarden.com` and
+  `vault.bitwarden.eu` serve, builds their cores from that `bitwarden/clients` release with the
+  builders deep verify uses, and checks the live documents and the files they load against them.
+  It fails when the builders refuse the release or a live file does not match, so a change in
+  Bitwarden's deployment shows up before users see it. Run it locally with
+  `node tools/cloud-canary.ts` (anonymous GitHub requests unless `GITHUB_TOKEN` is set).
 
 ## Repository hardening
 
@@ -81,9 +95,10 @@ the maintainer creates, moves or deletes them).
 ## Maintenance
 
 1. **New upstream release:** deep verify builds its manifest; no IntactWarden release is needed.
-2. **Cloud derivation broken** (amber, blocked): fix `packages/core/src/derive/`, extend the test.
-3. **DISPUTED release reported:** compare the reported digests and tag with GitHub and say publicly
-   what happened.
+2. **Cloud derivation broken** (amber, blocked; `cloud-canary.yml` fails): fix
+   `packages/core/src/derive/`, extend the test.
+3. **DISPUTED release reported:** compare the reported digests, tag and immutable mark with GitHub
+   and say publicly what happened.
 4. **Compromised key or account:** revoke keys and tokens, have AMO disable the affected versions,
    release a fix from a newly signed tag and publish an advisory.
 5. **Store rejection or delay:** answer with the source tarball and build instructions; fix forward.

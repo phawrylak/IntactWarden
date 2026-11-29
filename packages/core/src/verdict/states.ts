@@ -53,7 +53,10 @@ export interface LatticeRow {
    */
   readonly reasons: readonly string[];
   readonly action: Action;
-  /** The blocked page offers "Proceed once (unverified)". */
+  /**
+   * The blocked page offers "Proceed once", on a self-hosted server only: the extension never
+   * offers it on the Bitwarden cloud.
+   */
   readonly proceed_once?: boolean;
 }
 
@@ -123,8 +126,17 @@ export const LATTICE: readonly LatticeRow[] = Object.freeze([
     icon: 'amber',
     // image-only-release: a self-hosted instance runs a release published only
     // as a container image (Vaultwarden bw_web_builds v2026.8.0), which has no
-    // release asset to compare with.
-    reasons: ['not-derivable', 'selfhost-unpublished', 'image-only-release'],
+    // release asset to compare with. below-minimum: a release older than the
+    // oldest one the extension accepts for the deployment, genuine or not.
+    // rollback: on the Bitwarden cloud, a build older than the newest one this
+    // browser saw on the site (on a self-hosted server that is ROLLBACK).
+    reasons: [
+      'not-derivable',
+      'selfhost-unpublished',
+      'image-only-release',
+      'below-minimum',
+      'rollback',
+    ],
     action: 'deny',
     proceed_once: true,
   }),
@@ -166,6 +178,7 @@ export const LATTICE: readonly LatticeRow[] = Object.freeze([
     action: 'allow',
   }),
   row({
+    // A self-hosted server serves a build older than the newest one this browser saw there.
     state: 'ROLLBACK',
     rank: 13,
     colour: 'amber',

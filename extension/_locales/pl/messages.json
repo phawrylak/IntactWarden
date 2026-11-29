@@ -45,10 +45,10 @@
     "message": "Spróbuj ponownie"
   },
   "blocked_confirm_hint": {
-    "message": "Odblokuj sejf na tej stronie tylko wtedy, gdy ufasz temu, kto prowadzi ten serwer: niezweryfikowany kod może odczytać hasło główne i całą zawartość sejfu."
+    "message": "Odblokuj sejf na tej stronie tylko wtedy, gdy ufasz temu, kto prowadzi ten serwer, i wiesz, dlaczego serwuje tę kompilację: niezweryfikowany kod albo stare wydanie ze znanymi lukami mogą ujawnić hasło główne i całą zawartość sejfu."
   },
   "blocked_confirm_proceed": {
-    "message": "Rozumiem, że ten kod nie jest zweryfikowany."
+    "message": "Rozumiem, że IntactWarden nie ręczy za ten kod."
   },
   "blocked_details_heading": {
     "message": "Co się nie powiodło"
@@ -63,6 +63,12 @@
   },
   "blocked_no_override_note": {
     "message": "Tej blokady nie można ominąć inaczej niż przez wyłączenie IntactWarden."
+  },
+  "blocked_cloud_note": {
+    "message": "W chmurze Bitwardena tej blokady nie można ominąć. Zatrzymaj się tutaj: na razie korzystaj z aplikacji Bitwardena i spróbuj ponownie później."
+  },
+  "blocked_vaultwarden_rebuilt_hint": {
+    "message": "Jeśli to Twój serwer: sejf internetowy Vaultwarden przebudowany ze źródeł przez dystrybucję (na przykład pakiet Arch Linux lub NixOS) także daje Niezgodność, bo IntactWarden nie odróżni go od zmienionego kodu. Ustaw WEB_VAULT_FOLDER na rozpakowany plik wydania dani-garcia/bw_web_builds."
   },
   "blocked_not_covered_note": {
     "message": "IntactWarden nigdy nie wczytuje tej strony. Aby z niej skorzystać, otwórz ją w oknie prywatnym, w którym IntactWarden nie działa, albo w profilu Firefoksa bez IntactWarden. Sejf używany w ten sposób nie jest sprawdzany."
@@ -89,13 +95,13 @@
     "message": "IntactWarden: strona zablokowana"
   },
   "blocked_proceed_explain": {
-    "message": "Wczytuje dokładnie tę niezweryfikowaną stronę jeden raz i tylko w tej karcie. Zostanie to zapisane w dzienniku incydentów."
+    "message": "Dostępne tylko na własnym serwerze, nigdy w chmurze Bitwardena. Wczytuje dokładnie tę stronę jeden raz i tylko w tej karcie, bez sprawdzenia, którego nie przeszła. Zostanie to zapisane w dzienniku incydentów."
   },
   "blocked_proceed_failed": {
     "message": "Nie udało się zezwolić na stronę. Spróbuj ponownie lub wróć."
   },
   "blocked_proceed_heading": {
-    "message": "Kontynuuj jednorazowo (bez weryfikacji)"
+    "message": "Kontynuuj jednorazowo (na własne ryzyko)"
   },
   "checklist_address": {
     "message": "Sprawdź, czy to adres serwera, którego się spodziewasz."
@@ -199,6 +205,9 @@
   "docs_link_not_proven": {
     "message": "Więcej o tym, czego to nie dowodzi"
   },
+  "docs_link_which_builds": {
+    "message": "Które kompilacje przechodzą weryfikację"
+  },
   "docs_links_note": {
     "message": "Przewodnik, polityka prywatności i pozostałe strony pomocy są w języku angielskim i otwierają się w serwisie GitHub, w nowej karcie."
   },
@@ -250,7 +259,7 @@
   },
   "details_dispute_recorded": {
     "message": "Zapisane w tej przeglądarce: $VALUE$",
-    "description": "Placeholder: $VALUE$ (a sha256 digest or a commit).",
+    "description": "Placeholder: $VALUE$ (a sha256 digest, a commit, or GitHub's immutable field).",
     "placeholders": {
       "value": {
         "content": "$1"
@@ -259,7 +268,7 @@
   },
   "details_dispute_observed": {
     "message": "GitHub zgłasza teraz: $VALUE$",
-    "description": "Placeholder: $VALUE$ (a sha256 digest or a commit).",
+    "description": "Placeholder: $VALUE$ (a sha256 digest, a commit, or GitHub's immutable field).",
     "placeholders": {
       "value": {
         "content": "$1"
@@ -294,6 +303,9 @@
   },
   "details_page_title": {
     "message": "IntactWarden: szczegóły"
+  },
+  "details_release_immutable": {
+    "message": "niezmienne wydanie"
   },
   "details_style_accepted_few": {
     "message": "Zaakceptowany. Ukrywa $COUNT$ rodzaje elementów (lista poniżej).",
@@ -797,7 +809,7 @@
     "message": "Alerty"
   },
   "options_deep_verify_intro": {
-    "message": "Gdy witryna działa na wydaniu, którego IntactWarden jeszcze nie ma, przeglądarka pobiera je z GitHuba (ok. 40–50 MB) i sama buduje manifest."
+    "message": "Gdy witryna działa na wydaniu, którego IntactWarden jeszcze nie ma, przeglądarka pobiera je z GitHuba (ok. 40–60 MB) i sama buduje manifest."
   },
   "options_heading": {
     "message": "Ustawienia IntactWarden"
@@ -1188,10 +1200,16 @@
     "message": "Wydanie opublikowano wyłącznie jako obraz kontenera."
   },
   "reason_BUILD_UNVERIFIED__not_derivable": {
-    "message": "Tej kompilacji nie udało się odtworzyć z wydania na GitHubie i opublikowanej konfiguracji albo nie udało się pobrać tego wydania z GitHuba."
+    "message": "Tej kompilacji nie udało się odtworzyć z wydania na GitHubie i opublikowanej konfiguracji albo nie udało się pobrać tego wydania z GitHuba. W chmurze Bitwardena to nietypowe: GitHub zwykle ma wydanie, zanim chmura zacznie go używać."
   },
   "reason_BUILD_UNVERIFIED__selfhost_unpublished": {
     "message": "Serwer działa na kompilacji, która nie odpowiada żadnemu opublikowanemu wydaniu, albo nie udało się pobrać z GitHuba wydania wskazanego przez serwer."
+  },
+  "reason_BUILD_UNVERIFIED__below_minimum": {
+    "message": "To wydanie jest starsze niż najstarsze, które ta wersja IntactWarden akceptuje w tej witrynie: stare wydania mogą mieć publicznie znane luki. Jeśli to Twój serwer, zaktualizuj go."
+  },
+  "reason_BUILD_UNVERIFIED__rollback": {
+    "message": "Chmura Bitwardena serwuje kompilację starszą niż najnowsza, którą ta przeglądarka już tam widziała. Chmura nie wraca do starszych kompilacji, więc to nietypowe."
   },
   "reason_CO_RESIDENT_UNVERIFIED__released_mismatch": {
     "message": "Otwarto stronę z niezgodnością."
@@ -1203,7 +1221,7 @@
     "message": "Otwarta jest strona, której nie dało się sprawdzić."
   },
   "reason_DISPUTED__pin_changed": {
-    "message": "GitHub podaje teraz inny skrót pliku lub tag niż zapisany wcześniej."
+    "message": "GitHub podaje teraz inny skrót pliku lub tag niż zapisany wcześniej albo nie oznacza już wydania jako niezmiennego."
   },
   "reason_MISMATCH__bytes": {
     "message": "Zawartość pliku różni się od wydania na GitHubie."
@@ -1328,13 +1346,13 @@
     "message": "Pojawiła się nowa kompilacja; IntactWarden pobiera odpowiadające jej wydanie z GitHuba, aby ją sprawdzić. Strona odświeży się sama, gdy kompilacja zostanie rozpoznana."
   },
   "retry_sentence_idle": {
-    "message": "Pojawiła się nowa kompilacja. IntactWarden nie pobiera teraz odpowiadającego jej wydania z GitHuba (limit żądań GitHuba, brak dostępu do GitHuba albo wcześniejsza nieudana próba). Jeśli po 10 minutach od pierwszej próby nadal nie uda się go pobrać, strona pokaże stan „Kompilacja niezweryfikowana” z przyciskiem „Kontynuuj jednorazowo”. Kliknij „Sprawdź teraz”, aby ponownie wczytać stronę i jeszcze raz sprawdzić kompilację."
+    "message": "Pojawiła się nowa kompilacja. IntactWarden nie pobiera teraz odpowiadającego jej wydania z GitHuba (limit żądań GitHuba, brak dostępu do GitHuba albo wcześniejsza nieudana próba). Jeśli po 10 minutach od pierwszej próby nadal nie uda się go pobrać, strona pokaże stan „Kompilacja niezweryfikowana”. Kliknij „Sprawdź teraz”, aby ponownie wczytać stronę i jeszcze raz sprawdzić kompilację."
   },
   "state_BUILD_UNVERIFIED": {
     "message": "Kompilacja niezweryfikowana"
   },
   "state_BUILD_UNVERIFIED_desc": {
-    "message": "Tej kompilacji nie udało się powiązać z wydaniem na GitHubie, więc jej kod nie jest zweryfikowany. Zmodyfikowany serwer wygląda tak samo, więc kontynuuj tylko, jeśli ufasz temu, kto go prowadzi."
+    "message": "IntactWarden nie akceptuje tej kompilacji: nie wyjaśnia jej żadne wydanie na GitHubie albo jej wydanie jest starsze, niż IntactWarden akceptuje w tej witrynie. Zmodyfikowany serwer może wyglądać tak samo."
   },
   "state_CO_RESIDENT_UNVERIFIED": {
     "message": "Niezweryfikowana strona w tej witrynie"
@@ -1346,7 +1364,7 @@
     "message": "Sporne wydanie"
   },
   "state_DISPUTED_desc": {
-    "message": "Skrót pliku lub tag zapisany wcześniej dla tego wydania się zmienił. Nie wpisuj sekretów. Wydanie pozostaje sporne w tej przeglądarce; prosimy o zgłoszenie."
+    "message": "Skrót pliku lub tag zapisany wcześniej dla tego wydania się zmienił albo wydanie nie jest już niezmienne. Nie wpisuj sekretów. Wydanie pozostaje sporne w tej przeglądarce; prosimy o zgłoszenie."
   },
   "state_MISMATCH": {
     "message": "Niezgodność"

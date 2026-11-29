@@ -583,6 +583,36 @@ describe('trust store: pins and disputes', () => {
     });
   });
 
+  it('disputes a release pinned as immutable that GitHub no longer marks immutable', async () => {
+    const first = setup();
+    const a = publishVw(first.emu, NEW, {immutable: true});
+    first.emu.serveInstead(VW_REPO, a.tag, a.asset, new Uint8Array(a.tarball.length));
+    expect((await first.store.ensureRelease({key: key(NEW), trigger: 'unknown-build'})).ok).toBe(
+      false,
+    );
+    expect((await first.store.pins()).pins).toMatchObject([{asset: a.asset, immutable: true}]);
+    // Same digest, size and tag: only the immutable mark is gone.
+    publishVw(first.emu, NEW, {immutable: false});
+    expect(await first.store.ensureRelease({key: key(NEW), trigger: 'user'})).toEqual({
+      ok: false,
+      failure: 'disputed',
+      transient: false,
+      retryAt: null,
+      dispute: 'immutable-lost',
+    });
+    expect(first.env.disputed).toEqual([[key(NEW), 'immutable-lost']]);
+    const disputed = {
+      k: 'disputed',
+      reason: 'immutable-lost',
+      evidence: {recorded: 'immutable: true', observed: 'immutable: false'},
+    };
+    expect(first.store.releaseState(key(NEW))).toMatchObject(disputed);
+    // The dispute is kept across a restart.
+    const second = setup({kv: first.kv, db: first.db});
+    await second.store.ready();
+    expect(second.store.releaseState(key(NEW))).toMatchObject(disputed);
+  });
+
   it('disputes a re-uploaded asset (digest differs from the local pin)', async () => {
     const {emu, store} = setup();
     const a = publishVw(emu, NEW);

@@ -5,7 +5,8 @@
  *   download starts) and are never replaced;
  * - a later observation that differs from the pin of the same `(repo, tag, asset)` is a
  *   **dispute**: another digest or size (`pin-changed`), another tag commit or tag object
- *   (`tag-moved`). The lattice shows both as DISPUTED `pin-changed`.
+ *   (`tag-moved`), or a release pinned as immutable that GitHub no longer marks immutable
+ *   (`immutable-lost`). The lattice shows them all as DISPUTED `pin-changed`.
  *
  * Config files are pinned by `(repo, commit, path)`; content at a commit cannot change, so a
  * different digest there is refused by the job (`digest-mismatch`), not disputed.
@@ -45,6 +46,8 @@ export interface ObservedAsset {
   readonly asset: string;
   readonly sha256: string;
   readonly size: number;
+  /** GitHub marks the release immutable. */
+  readonly immutable: boolean;
 }
 
 export type AssetPinCheck =
@@ -57,7 +60,7 @@ const sameRepo = (a: string, b: string): boolean => a.toLowerCase() === b.toLowe
 /**
  * The two values a dispute shows: the pinned one and the one that contradicts it. The asset
  * digests for `pin-changed`; for `tag-moved` the tag commits, or with the same commit the objects
- * the tags point to.
+ * the tags point to; GitHub's `immutable` field for `immutable-lost`.
  */
 export function disputeEvidence(
   reason: DisputeReason,
@@ -65,6 +68,9 @@ export function disputeEvidence(
   observed: {readonly sha256: string; readonly commit: string; readonly tagObject?: string},
 ): DisputeEvidence {
   if (reason === 'pin-changed') return {recorded: pin.sha256, observed: observed.sha256};
+  if (reason === 'immutable-lost') {
+    return {recorded: 'immutable: true', observed: 'immutable: false'};
+  }
   if (pin.tag_commit !== observed.commit) {
     return {recorded: pin.tag_commit, observed: observed.commit};
   }
@@ -90,6 +96,7 @@ export function validatePin(raw: unknown): LocalPin | null {
       'asset',
       'sha256',
       'size',
+      'immutable',
       'source',
     ]);
     if (Object.keys(raw).some(k => !keys.has(k))) return null;
@@ -102,7 +109,8 @@ export function validatePin(raw: unknown): LocalPin | null {
         (typeof raw['tag_object'] === 'string' && GIT_SHA1.test(raw['tag_object']))) &&
       typeof raw['asset'] === 'string' &&
       ASSET_NAME.test(raw['asset']) &&
-      isSafeCount(raw['size']);
+      isSafeCount(raw['size']) &&
+      (raw['immutable'] === undefined || typeof raw['immutable'] === 'boolean');
     return ok ? (raw as unknown as ReleaseAssetPin) : null;
   }
   if (raw['kind'] === 'config-file') {
@@ -208,6 +216,9 @@ export function createPinStore(deps: {readonly kv: Kv; readonly log?: TrustLog})
     if (pin.tag_commit !== o.commit || (pin.tag_object ?? null) !== (o.tagObject ?? null)) {
       return {k: 'dispute', reason: 'tag-moved', pin};
     }
+    if (pin.immutable === true && !o.immutable) {
+      return {k: 'dispute', reason: 'immutable-lost', pin};
+    }
     return {k: 'match', pin};
   };
 
@@ -241,6 +252,7 @@ export function createPinStore(deps: {readonly kv: Kv; readonly log?: TrustLog})
         asset: o.asset,
         sha256: o.sha256,
         size: o.size,
+        ...(o.immutable ? {immutable: true} : {}),
         source: 'local',
       };
       await add(pin);

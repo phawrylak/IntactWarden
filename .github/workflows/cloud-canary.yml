@@ -1,0 +1,45 @@
+# Cloud canary (docs/release.md, "CI"). Daily, checks that vault.bitwarden.com and
+# vault.bitwarden.eu still serve what IntactWarden derives from the bitwarden/clients release they
+# name: tools/cloud-canary.ts builds their cores with the repository's builders and compares the live
+# documents and the files they load. A failed run tells the maintainer that a change in Bitwarden's
+# deployment breaks the derivation before users see it. Pinned code of this repository only; it
+# keeps no state, and nothing it produces reaches the extension.
+name: cloud-canary
+
+on:
+  schedule:
+    - cron: '47 6 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: cloud-canary
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  cloud-canary:
+    if: github.repository == 'phawrylak/IntactWarden'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the pinned code (tools/cloud-canary.ts)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Install dependencies (no lifecycle scripts)
+        run: npm ci --ignore-scripts
+      - name: Check the live cloud vaults against their GitHub release
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node tools/cloud-canary.ts

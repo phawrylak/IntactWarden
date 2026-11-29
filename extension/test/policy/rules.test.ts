@@ -96,6 +96,7 @@ function ev(over: Partial<EvaluateInput> = {}, s: Partial<DocumentSessionRecord>
     engineHealthy: true,
     permissionGranted: true,
     rollback: false,
+    deploymentKind: 'self-hosted',
     ...over,
   });
 }

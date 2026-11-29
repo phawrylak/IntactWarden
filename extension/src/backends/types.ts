@@ -33,7 +33,16 @@ export interface ContentBridge {
   adopt(tab: number, frame: number, url: RedactedUrl): DocKey | null;
 }
 
-export type ObservingBackend = Backend & ContentBridge;
+export interface DecisionHooks {
+  /**
+   * A document was released with "Proceed once": code nobody verified runs on a protected origin
+   * from now on, and Firefox may keep it in its in-memory caches, where a later document could
+   * reuse it without a request (backends/firefox: `dropMemoryCaches`).
+   */
+  letThrough(): void;
+}
+
+export type ObservingBackend = Backend & ContentBridge & DecisionHooks;
 
 /**
  * Resolves when the engine can take observations (rehydrated, trust and registry ready). The

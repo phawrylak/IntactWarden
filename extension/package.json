@@ -1,6 +1,6 @@
 {
   "name": "@intactwarden/extension",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "description": "IntactWarden browser extension for desktop Firefox: verifies web vault code before it runs",
   "license": "MIT",

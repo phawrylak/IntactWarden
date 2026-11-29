@@ -86,6 +86,8 @@ export async function startGitHubMirror(): Promise<GitHubMirror> {
     repoId: BITWARDEN_REPO_ID,
     repo: bw.lock.release.repo,
     tag: bw.lock.release.tag,
+    // As GitHub reports it: bitwarden/clients releases are not immutable, bw_web_builds' are.
+    immutable: bw.lock.release.immutable,
     assets: [{name: bw.lock.release.asset, bytes: bw.zip}],
   });
   emulator.setTag(bw.lock.release.repo, BITWARDEN_REPO_ID, bw.lock.release.tag, {
@@ -106,6 +108,7 @@ export async function startGitHubMirror(): Promise<GitHubMirror> {
     repoId: vw.lock.release.repo_id,
     repo: vw.lock.release.repo,
     tag: vw.lock.release.tag,
+    immutable: vw.lock.release.immutable,
     assets: [
       {name: vw.lock.release.asset, bytes: vw.tarball},
       // The release lists sha256sums.txt next to the tarball; here it names another digest for

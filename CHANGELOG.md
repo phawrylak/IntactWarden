@@ -5,6 +5,36 @@ All notable changes to this project are documented here. The project follows
 
 ## 1.0.2 (not published yet)
 
+- **Firefox's in-memory caches are emptied**: Firefox can reuse a stylesheet, and in Nightly also a
+  script, from memory without any request IntactWarden could hold. IntactWarden serves the code it
+  protects `no-store`, which keeps it out of those caches, but a file cached before IntactWarden
+  started, or before a site came under protection, could be used unchecked by a later page, and so
+  could code a page let through with **Proceed once** ran. IntactWarden now has Firefox empty those
+  caches at those moments: when it starts in a browser session (also after it is installed, updated
+  or turned on), when a site comes under protection (its permission granted, its server added) and
+  before the first page after one let through with **Proceed once**. Firefox carries out at most 20
+  such requests in 10 minutes per extension and ignores the rest, so IntactWarden makes them only
+  then.
+- **Minimum web vault versions**: a release older than this IntactWarden version accepts is now
+  blocked as Build not verified, even if it matches its GitHub release, as old releases can have
+  flaws that are publicly known. On the Bitwarden cloud that is a release from before the month
+  three months before this IntactWarden version came out; on your own server, from before the month
+  twelve months before. Every release raises both. On your own server **Proceed once** still lets
+  such a page through.
+- **Stricter on the Bitwarden cloud**: a build older than the newest one this browser saw on the
+  cloud is now blocked as Build not verified instead of shown as Older build, and Build not
+  verified has no **Proceed once** there. GitHub normally has a release before the cloud runs it,
+  so this state is unusual on the cloud: use the Bitwarden apps and try again later. Your own server
+  is unchanged.
+- **Immutable releases**: when this browser first sees a release, IntactWarden now also records
+  whether GitHub marks it immutable, so that its files and tag can no longer change. **Details**
+  shows such a release as an immutable release, and a release recorded as immutable that GitHub
+  later no longer marks immutable is Disputed.
+- **A hint for rebuilt Vaultwarden web vaults**: a Mismatch on a Vaultwarden server now says that a
+  web vault a distribution rebuilt from source (Arch Linux, NixOS) gives Mismatch too, and links to
+  the guide's `WEB_VAULT_FOLDER` advice. The block itself is unchanged.
+- **Manifests are kept**: the code that builds manifests did not change, so this update keeps the
+  manifests built by 1.0.1 and downloads no release again.
 - **A simpler popup**: clicking the icon shows the state's shield, a sentence, the site, the
   release it runs and what to do; in most states it fits Firefox's popup without scrolling.
   **Details** shows where the code comes from, what was checked (one tile per kind of file) and

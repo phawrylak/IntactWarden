@@ -3,7 +3,8 @@
  * script-redirect, Refresh, tampered-Secrets-Manager and revalidating Bitwarden self-hosted sites,
  * the Vaultwarden sites (among them the blob: trampoline, the locale answered 203, the one that
  * adds Link headers, the one that answers frames with attacker documents and the one that
- * registers a service worker), the cloud emulator, the GitHub mirror and the payment hosts.
+ * registers a service worker, and the two that serve the head script and stylesheet with other
+ * bytes, cached or not), the cloud emulator, the GitHub mirror and the payment hosts.
  */
 
 import type {Fixtures} from '../scenarios.ts';
@@ -46,6 +47,15 @@ export async function startFixtures(): Promise<RunningFixtures> {
   const vaultwardenLink = await startVaultwarden({link: true});
   const vaultwardenFramed = await startVaultwarden({framed: true});
   const vaultwardenServiceWorker = await startVaultwarden({serviceWorker: true});
+  // Their attacker pages are BUILD_UNVERIFIED as well.
+  const vaultwardenCachedCode = await startVaultwarden({
+    cachedCode: 'immutable',
+    versionHint: IMAGE_ONLY_VERSION,
+  });
+  const vaultwardenCachedNoStore = await startVaultwarden({
+    cachedCode: 'no-store',
+    versionHint: IMAGE_ONLY_VERSION,
+  });
   const bitwardenCloud = await startBitwardenCloud();
   const github = await startGitHubMirror();
   const payments = startPaymentHosts();
@@ -73,6 +83,8 @@ export async function startFixtures(): Promise<RunningFixtures> {
     vaultwardenLink,
     vaultwardenFramed,
     vaultwardenServiceWorker,
+    vaultwardenCachedCode,
+    vaultwardenCachedNoStore,
     bitwardenCloud,
   ];
   return {
@@ -99,6 +111,8 @@ export async function startFixtures(): Promise<RunningFixtures> {
     vaultwardenLink,
     vaultwardenFramed,
     vaultwardenServiceWorker,
+    vaultwardenCachedCode,
+    vaultwardenCachedNoStore,
     bitwardenCloud,
     github,
     payments,

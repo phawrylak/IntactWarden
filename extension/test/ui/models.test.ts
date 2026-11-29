@@ -48,6 +48,7 @@ describe('details', () => {
         summary: topDoc(),
         coreSha256: SHA_A,
         dispute: null,
+        immutable: false,
         serverStyles: {
           '/css/vaultwarden.css': {sha256: SHA_B, accepted: true, hidden: ['.org-tab', '#billing']},
         },
@@ -109,11 +110,23 @@ describe('details', () => {
     );
   });
 
+  it('marks the release when GitHub made it immutable', () => {
+    const doc = {...view.docs[0]!, immutable: true};
+    expect(detailsModel({...view, docs: [doc]}).docs[0]!.build).toBe(
+      'Build bitwarden-web@2026.10.1+cloud-us from bitwarden/clients web-v2026.10.1 (immutable release)',
+    );
+    useLang('pl');
+    expect(detailsModel({...view, docs: [doc]}).docs[0]!.build).toBe(
+      'Kompilacja bitwarden-web@2026.10.1+cloud-us z wydania bitwarden/clients web-v2026.10.1 (niezmienne wydanie)',
+    );
+  });
+
   it('says "Checking…" while the toolbar shows the spinner, never "Not protected" or "Verified"', () => {
     const doc = (summary: ReturnType<typeof topDoc>) => ({
       summary,
       coreSha256: null,
       dispute: null,
+      immutable: false,
       serverStyles: {},
       items: [],
     });
@@ -187,6 +200,7 @@ describe('blocked page', () => {
   const view: BlockedView = {
     incidentId: '0123456789abcdef',
     origin: 'https://vault.example.org',
+    app: 'bitwarden-web',
     path: '/index.html',
     state: 'MISMATCH',
     reasons: ['bytes'],
@@ -215,6 +229,17 @@ describe('blocked page', () => {
     expect(blockedPageView({...view, canProceedOnce: true, observed: null}).canProceedOnce).toBe(
       false,
     );
+  });
+
+  it('points the admin of a Vaultwarden server to the guide on Mismatch only', () => {
+    expect(blockedPageView(view).rebuiltHint).toBe(false);
+    expect(blockedPageView({...view, app: 'vaultwarden-web'}).rebuiltHint).toBe(true);
+    expect(blockedPageView({...view, app: null}).rebuiltHint).toBe(false);
+    for (const state of ['DISPUTED', 'BUILD_UNVERIFIED', 'PROTECTION_LOST'] as const) {
+      expect(blockedPageView({...view, app: 'vaultwarden-web', state}).rebuiltHint, state).toBe(
+        false,
+      );
+    }
   });
 
   it('navigates only to a well-formed origin and path', () => {

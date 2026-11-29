@@ -104,6 +104,8 @@ describe('background composition root', () => {
     expect(env.onCommitted.listeners).toHaveLength(1);
     // The router; no port (nothing keeps the event page alive).
     expect(env.onMessage.listeners).toHaveLength(1);
+    // Firefox's in-memory caches are dropped once, after the listeners: the browser session starts.
+    expect(env.behaviorChanged).toEqual([{listeners: 1}]);
   });
 
   it('answers every page and content-script message type with exactly one handler', async () => {

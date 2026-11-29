@@ -96,6 +96,14 @@ export function tamperScript(js: Uint8Array, marker = TAMPER_MARKER): Uint8Array
   return out;
 }
 
+/** Custom property the tampered stylesheet sets on `:root` (to `tampered`), read back as computed. */
+export const STYLE_TAMPER_PROPERTY = '--iw-e2e-tampered';
+
+/** The stylesheet with one rule appended, observable through the computed style. */
+export function tamperStyle(css: Uint8Array): Uint8Array {
+  return enc.encode(`${dec.decode(css)}\n:root{${STYLE_TAMPER_PROPERTY}:tampered}\n`);
+}
+
 /**
  * The document with an inline script and an inline event handler (on an image that fails to
  * load) injected before `</head>`: CSP treats the two separately (`script-src` and

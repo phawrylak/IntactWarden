@@ -1,6 +1,7 @@
 /**
  * Obtains the browser binaries of the Firefox end-to-end suite (extension/test/e2e/README.md):
- * Firefox for Linux x86_64 (en-US) from `archive.mozilla.org/pub/firefox/releases/` and
+ * Firefox for Linux x86_64 (en-US; a release, an ESR or a beta) from
+ * `archive.mozilla.org/pub/firefox/releases/` and
  * geckodriver for linux64 from the `mozilla/geckodriver` GitHub releases. Only the versions pinned
  * in `extension/test/e2e/browsers.lock.json` can be obtained, and each archive must hash to the
  * sha256 pinned there before it is unpacked (fetchPinned of tools/corpus.ts, which caches it by
@@ -25,8 +26,8 @@ export const LOCK_PATH = join(REPO_ROOT, 'extension', 'test', 'e2e', 'browsers.l
 const FIREFOX_RELEASES = 'https://archive.mozilla.org/pub/firefox/releases/';
 const GECKODRIVER_RELEASES = 'https://github.com/mozilla/geckodriver/releases/download/';
 const HEX64 = /^[0-9a-f]{64}$/;
-/** A release (`160.0`) or an ESR (`153.7.0esr`); never a beta, `latest` or a path. */
-const FIREFOX_VERSION = /^\d{1,4}\.\d{1,4}(?:\.\d{1,4})?(?:esr)?$/;
+/** A release (`160.0`), an ESR (`153.7.0esr`) or a beta (`162.0b3`); never `latest` or a path. */
+const FIREFOX_VERSION = /^\d{1,4}\.\d{1,4}(?:(?:\.\d{1,4})?(?:esr)?|b\d{1,3})$/;
 const GECKODRIVER_VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
 
 /** An exact version and the sha256 of its Linux x86_64 archive. */
