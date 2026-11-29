@@ -3,8 +3,8 @@
     {
       "file": "screenshots/1-popup-verified.png",
       "caption": {
-        "en-US": "The toolbar popup on vault.bitwarden.com: every file the page loaded matches the GitHub release.",
-        "pl": "Okienko na vault.bitwarden.com: każdy plik wczytany przez stronę zgadza się z wydaniem na GitHubie."
+        "en-US": "The toolbar popup on vault.bitwarden.com: Verified, with the release the code comes from, and its Details: what was checked and what was not.",
+        "pl": "Okienko na vault.bitwarden.com: Zweryfikowano, z wydaniem, z którego pochodzi kod, i jego Szczegóły: co sprawdzono, a czego nie."
       }
     },
     {
@@ -24,8 +24,8 @@
     {
       "file": "screenshots/4-settings.png",
       "caption": {
-        "en-US": "Add your own Bitwarden or Vaultwarden server in Settings; IntactWarden asks for access to that server only.",
-        "pl": "W Ustawieniach dodasz własny serwer Bitwarden lub Vaultwarden; IntactWarden poprosi o dostęp tylko do niego."
+        "en-US": "Settings: wait before using a new release, never allow payment scripts, and add your own Bitwarden or Vaultwarden server; IntactWarden asks for access to that server only.",
+        "pl": "Ustawienia: czekanie z użyciem nowego wydania, zakaz skryptów płatności i własny serwer Bitwarden lub Vaultwarden; IntactWarden poprosi o dostęp tylko do niego."
       }
     },
     {
@@ -33,6 +33,13 @@
       "caption": {
         "en-US": "On a new build, IntactWarden downloads the matching GitHub release and checks the page before the vault loads.",
         "pl": "Przy nowej kompilacji IntactWarden pobiera odpowiednie wydanie z GitHuba i sprawdza stronę, zanim sejf się wczyta."
+      }
+    },
+    {
+      "file": "screenshots/6-new-release.png",
+      "caption": {
+        "en-US": "If you set a waiting time, a release published only hours ago waits behind this page, so you can wait before you unlock your vault.",
+        "pl": "Jeśli ustawisz czas oczekiwania, wydanie opublikowane zaledwie kilka godzin temu czeka za tą stroną, żeby można było poczekać z odblokowaniem sejfu."
       }
     }
   ]
