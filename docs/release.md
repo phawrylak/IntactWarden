@@ -48,6 +48,12 @@ Nothing CI produces reaches the extension at runtime.
   package AMO serves with the attested release zip; only AMO's signature files may differ. AMO
   rewrites `manifest.json` when it signs a package, so the build writes it in AMO's encoding
   (`serializeManifest` in `extension/build/manifest.ts`).
+- `cloud-canary.yml` (daily): `tools/cloud-canary.ts` reads the version `vault.bitwarden.com` and
+  `vault.bitwarden.eu` serve, builds their cores from that `bitwarden/clients` release with the
+  builders deep verify uses, and checks the live documents and the files they load against them.
+  It fails when the builders refuse the release or a live file does not match, so a change in
+  Bitwarden's deployment shows up before users see it. Run it locally with
+  `node tools/cloud-canary.ts` (anonymous GitHub requests unless `GITHUB_TOKEN` is set).
 
 ## Repository hardening
 
@@ -66,7 +72,8 @@ the maintainer creates, moves or deletes them).
 ## Maintenance
 
 1. **New upstream release:** deep verify builds its manifest; no IntactWarden release is needed.
-2. **Cloud derivation broken** (amber, blocked): fix `packages/core/src/derive/`, extend the test.
+2. **Cloud derivation broken** (amber, blocked; `cloud-canary.yml` fails): fix
+   `packages/core/src/derive/`, extend the test.
 3. **DISPUTED release reported:** compare the reported digests, tag and immutable mark with GitHub
    and say publicly what happened.
 4. **Compromised key or account:** revoke keys and tokens, have AMO disable the affected versions,

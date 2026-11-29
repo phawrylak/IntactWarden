@@ -1,5 +1,5 @@
 /**
- * The repository-hardening rules of docs/release.md as exact expectations on the three
+ * The repository-hardening rules of docs/release.md as exact expectations on the four
  * GitHub Actions workflows. The tables below are the reviewed policy: a change to permissions,
  * triggers, actions or the release steps must change them in the same commit.
  */
@@ -31,6 +31,7 @@ const ACTIONS = new Set([
 /** Each workflow's whole `on:` value. No pull_request_target, no dispatch inputs. */
 const TRIGGERS: Record<string, unknown> = {
   'ci.yml': {push: {branches: ['main']}, pull_request: {branches: ['main']}},
+  'cloud-canary.yml': {schedule: [{cron: '47 6 * * *'}], workflow_dispatch: null},
   'release-extension.yml': {push: {tags: ['v*']}},
   'store-diff.yml': {schedule: [{cron: '23 5 * * *'}], workflow_dispatch: null},
 };
@@ -182,7 +183,7 @@ const files = readdirSync(DIR).sort();
 const read = (file: string): string => readFileSync(DIR + file, 'utf8');
 
 describe('the workflows', () => {
-  it('are exactly the planned three', () => {
+  it('are exactly the planned four', () => {
     expect(files).toEqual(Object.keys(TRIGGERS));
   });
 
@@ -224,6 +225,8 @@ describe('the workflows', () => {
     ['ci.yml', '          diff -r', '          echo'],
     ['store-diff.yml', '${{ github.token }}', '${{ toJSON(secrets) }}'],
     ['store-diff.yml', 'cancel-in-progress: false', 'cancel-in-progress: true'],
+    ['cloud-canary.yml', 'cancel-in-progress: false', 'cancel-in-progress: true'],
+    ['cloud-canary.yml', '      contents: read\n', '      contents: write\n'],
     [
       'release-extension.yml',
       '      contents: write\n',
