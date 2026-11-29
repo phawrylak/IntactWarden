@@ -42,6 +42,7 @@ export function normalizeSettings(raw: unknown): Settings {
     v: 1,
     notifications: bool(r.notifications, d.notifications),
     releaseWaitHours: hours(r.releaseWaitHours, d.releaseWaitHours),
+    neverAllowPaymentScripts: bool(r.neverAllowPaymentScripts, d.neverAllowPaymentScripts),
   };
 }
 

@@ -141,6 +141,7 @@ function thirdPartyName(id: string): string {
 /** What the user agrees to before a payment script runs on one page. */
 export function thirdPartyConsent(vendor: string): readonly string[] {
   return [
+    t('consent_third_party_credit'),
     t('consent_third_party_source', [vendor]),
     t('consent_third_party_reach'),
     t('consent_third_party_scope'),

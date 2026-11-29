@@ -12,7 +12,7 @@
 
 import {vaultwardenWeb} from '@intactwarden/profiles';
 import {describe, expect, it} from 'vitest';
-import type {ProtectedOrigin} from '../../src/contracts.ts';
+import {DEFAULT_SETTINGS, type ProtectedOrigin} from '../../src/contracts.ts';
 import {details} from './helpers/fakeExt.ts';
 import {bytes, createWorld, VW_ORIGIN, vwCore, vwOrigin, type World} from './helpers/world.ts';
 
@@ -169,6 +169,31 @@ describe('third-party scripts seen by the content script', () => {
     expect((await w.tab(1))?.state).toBe('VERIFIED');
     const items = (await w.engine.details(1))?.docs[0]?.items ?? [];
     expect(items.some(i => i.cls === 'third-party')).toBe(false);
+  });
+});
+
+describe('payment scripts never allowed (settings)', () => {
+  it('the popup is offered none, and a grant is refused: no reload, the floor keeps the vendor out', async () => {
+    const w = await createWorld({
+      cores: [vwCore('2026.10.1', {'/index.html': INDEX})],
+      origins: [billingOrigin()],
+      settings: () => ({...DEFAULT_SETTINGS, neverAllowPaymentScripts: true}),
+    });
+    const doc = await load(w);
+    await w.engine.contentDom(sender, {
+      doc,
+      event: 'third-party-script',
+      detail: {count: 1, url: STRIPE},
+    });
+    await w.settle();
+    const t = await w.tab(1);
+    expect(t?.state).toBe('THIRD_PARTY_CODE');
+    expect(t?.top?.counts.thirdParty).toEqual(['stripe']);
+    expect(t?.top?.thirdPartyBlocked).toEqual([]);
+    await w.engine.allowForTab(1, {k: 'third-party', id: 'stripe'});
+    await w.settle();
+    expect(w.env.tabsReloaded).toEqual([]);
+    expect((await navigate(w)).csp).not.toContain('js.stripe.com');
   });
 });
 

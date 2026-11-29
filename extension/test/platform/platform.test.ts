@@ -88,7 +88,12 @@ describe('settings', () => {
       list: [1, 2],
     });
     expect(s).toEqual(DEFAULT_SETTINGS);
-    expect(Object.keys(s).sort()).toEqual(['notifications', 'releaseWaitHours', 'v']);
+    expect(Object.keys(s).sort()).toEqual([
+      'neverAllowPaymentScripts',
+      'notifications',
+      'releaseWaitHours',
+      'v',
+    ]);
   });
   it('keeps a waiting time for new releases of 0 to 72 whole hours', () => {
     for (const h of [0, 1, 24, 72])
@@ -99,6 +104,7 @@ describe('settings', () => {
       v: 1,
       notifications: true,
       releaseWaitHours: 12,
+      neverAllowPaymentScripts: false,
     });
   });
   it('ignores the deepVerify setting that earlier builds stored', () => {
@@ -106,6 +112,7 @@ describe('settings', () => {
       v: 1,
       notifications: false,
       releaseWaitHours: 0,
+      neverAllowPaymentScripts: false,
     });
   });
   it('the store persists and broadcasts an update', async () => {

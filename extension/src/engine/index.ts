@@ -2024,6 +2024,7 @@ class EngineImpl implements EngineRuntime {
       permissionMissing: po !== null && !po.granted,
       cores: this.#cores,
       unknownBuild: top === undefined ? null : unknownBuildView(top, po, this.#d.trust),
+      neverAllowPaymentScripts: this.#settings().neverAllowPaymentScripts,
     });
     if (rec === null) await this.#session.remove(SESSION_KEYS.tab(tab));
     else await this.#session.set({[SESSION_KEYS.tab(tab)]: rec});
@@ -2374,6 +2375,8 @@ class EngineImpl implements EngineRuntime {
    * declares.
    */
   async #grantThirdParty(tab: number, top: SessionRec | undefined, id: string): Promise<void> {
+    // The settings can forbid every payment script; the popup then offers none.
+    if (this.#settings().neverAllowPaymentScripts) return;
     const po = top === undefined ? null : this.#origin(top);
     const tp = po?.profile.third_party.find(x => x.id === id);
     if (top === undefined || tp?.kind !== 'unpinnable-script') return;

@@ -52,6 +52,9 @@ All notable changes to this project are documented here. The project follows
 
 - **The release date in the popup**: next to the version, the popup shows when GitHub published
   the release, for releases this browser checks from this version on.
+- **Payment scripts**: the consent before a payment script now first recommends account credit
+  (PayPal or Bitcoin), which runs no script in the vault page. A new setting, **Never allow payment
+  scripts**, removes the way to allow them.
 - **Manifests are kept**: the code that builds manifests did not change, so this update keeps the
   manifests built by 1.0.1 and downloads no release again.
 ## 1.0.1 (2026-11-28)

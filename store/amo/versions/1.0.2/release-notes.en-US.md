@@ -8,6 +8,7 @@ IntactWarden 1.0.2 can wait before a new release, has a simpler popup and closes
 
 **Changed**
 
+- **Payment scripts**: before you allow a Stripe, Braintree or PayPal script, IntactWarden recommends adding account credit instead (PayPal or Bitcoin, no script in the vault page), and Settings can turn the offer off for good.
 - **Minimum web vault versions**: a release more than about three months older than this version on the Bitwarden cloud, or twelve months on your own server, is blocked as "Build not verified", even if it matches GitHub.
 - **Stricter on the Bitwarden cloud**: a build older than the newest one this browser saw there is blocked, and "Build not verified" has no "Proceed once" there.
 - A Mismatch on a Vaultwarden server now points to the guide for web vaults that a distribution (Arch Linux, NixOS) rebuilt from source.
