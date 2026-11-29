@@ -876,7 +876,13 @@ async function headFilesDenied(
   seen: number,
 ): Promise<string[]> {
   const {script, style} = vaultHeadFiles(site.files);
-  expect(await d.tabUrl(tab), 'the tab shows the vault').toContain(`${site.origin}/`);
+  // A new tab can report the vault's address before its document is shown: the document is held
+  // until it is checked (and, after "Proceed once", until Firefox's caches were dropped).
+  await poll(
+    'the tab shows the vault',
+    () => d.tabUrl(tab),
+    url => url.startsWith(`${site.origin}/`),
+  );
   expect(await d.ran(tab, TAMPER_MARKER), 'the tampered script ran in the vault').toBe(false);
   expect(
     await d.pageStyle(tab, STYLE_TAMPER_PROPERTY),
