@@ -56,9 +56,9 @@ a browser extension for WhatsApp Web and other Meta sites.
 
 [WEBCAT](https://github.com/freedomofpress/webcat) and [WAICT](https://waict.dev/) can verify web
 apps too, but only when the site's operator takes part, and Bitwarden takes part in neither today.
-IntactWarden needs nothing from Bitwarden: it checks against the releases already on GitHub. If
-Bitwarden or Vaultwarden adopt WEBCAT or WAICT one day, that will be the better long-term answer for
-most people.
+IntactWarden needs no cooperation from the vendor, Bitwarden or Vaultwarden: it checks against the
+releases already on GitHub. If Bitwarden or Vaultwarden adopt WEBCAT or WAICT one day, that will be
+the better long-term answer for most people.
 
 ## What it protects
 
@@ -66,6 +66,11 @@ most people.
 |---|---|---|
 | Bitwarden web vault, including Secrets Manager | `vault.bitwarden.com`, `vault.bitwarden.eu`, self-hosted (official images) | the `bitwarden/clients` `web-v*` release zip; for the cloud, also the configuration published at the release tag |
 | Vaultwarden web vault | self-hosted | the `dani-garcia/bw_web_builds` release tarball |
+
+IntactWarden closes the code channel: the JavaScript and other code the server sends. It does not
+stop attacks that a malicious server makes through the protocol and the API data it sends to the
+genuine code. Researchers at ETH Zurich and USI showed 12 such attacks on Bitwarden, none of which
+replaces the JavaScript (USENIX Security '26, [eprint 2026/058](https://eprint.iacr.org/2026/058)).
 
 ## Install and try
 

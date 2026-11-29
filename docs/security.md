@@ -6,6 +6,10 @@ A *manifest* lists the expected SHA-256 and size of every file of one build.
 
 ## The promise and its limits
 
+IntactWarden closes the code channel: the JavaScript and the other active files the server sends.
+It does not close the data channel: a malicious server can still attack the genuine code through the
+protocol and the API data it sends ([threats](#threats-and-countermeasures)).
+
 On a protected site, every **active file** the browser loads (documents and frames, scripts,
 workers, WASM, CSS, fonts and the data files the manifest lists) must equal, byte for byte and at
 the same path, a file of a GitHub release, and it is checked before the page can use it. What does
@@ -43,6 +47,7 @@ While such a page is open, the site's other pages are amber.
 | Threat | Countermeasure | Limit |
 |---|---|---|
 | The vendor's server or CDN serves modified code, to everyone or to one user | Every browser checks the bytes it received against manifests built from GitHub releases; the CSP floor; a guard on headers that could pull in other code | A build that names no known release is only Build not verified (amber): one browser cannot show that others got something else |
+| A malicious server attacks through the protocol and the API data it sends to the genuine code | None: IntactWarden checks code, never API data | Not covered. Researchers at ETH Zurich and USI showed 12 such attacks on Bitwarden, none of which replaces the JavaScript (USENIX Security '26, [eprint 2026/058](https://eprint.iacr.org/2026/058)) |
 | Old files, mixed builds, rollback, an old release with known flaws | One manifest per page; a minimum version per deployment, raised with every IntactWarden release (the Bitwarden cloud: three months back, your own server: twelve); the newest build seen per site, an older one blocked on the Bitwarden cloud | On your own server an older genuine build above the minimum is allowed, as Older build (amber); a fresh install has seen no build yet; the minimums move only with IntactWarden releases |
 | Code without a file (`eval`, `blob:`, inline handlers) | An enforced CSP floor; an in-page sensor | Such code cannot be hashed, only forbidden |
 | Redirects and headers | Undeclared redirects and `Refresh` are cancelled, `Link` is stripped, content types are checked | — |
@@ -64,8 +69,8 @@ can only tighten; that Firefox, the store and GitHub behave as documented; and t
 toolbar icon.
 
 It does not cover: whether the upstream source and its release build are benign (it proves "the
-same as GitHub", not "GitHub is benign"); the vault's API data, which a malicious server can still
-use against you; who runs a self-hosted server; other extensions; a compromised browser or device;
+same as GitHub", not "GitHub is benign"); the protocol and the vault's API data, which a malicious
+server can still use against you ([above](#threats-and-countermeasures)); who runs a self-hosted server; other extensions; a compromised browser or device;
 pages where IntactWarden does not run; and Bitwarden Send.
 
 ### Why Firefox only
