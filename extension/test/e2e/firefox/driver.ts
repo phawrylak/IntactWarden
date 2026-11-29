@@ -833,7 +833,7 @@ api.tabs.update(tab, {active: true})
     return {
       text: async () => {
         await this.#d.switchTo().window(popupHandle);
-        await this.#d.wait(until.elementLocated(By.css('.state-title')), 15_000);
+        await this.#d.wait(until.elementLocated(By.css('.state-title, .sub-bar')), 15_000);
         return this.#d.executeScript<string>('return document.body.innerText;');
       },
       click: async label => {

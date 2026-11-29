@@ -5,7 +5,7 @@
 
 import {afterEach, beforeEach, describe, expect, it} from 'vitest';
 import {LATTICE, rankOf} from '@intactwarden/core/verdict/states.ts';
-import {coverageLine, popupView} from '../../src/ui/popup/model.ts';
+import {coverageView, popupView} from '../../src/ui/popup/model.ts';
 import {
   actionTitle,
   reasonText,
@@ -85,17 +85,25 @@ describe('popupView', () => {
     );
     expect(v.buttons.details).toBe(false);
     expect(v.provenance).toBeNull();
+    expect(v.icon).toBe('default');
+    expect(v.context).toBeNull();
   });
 
-  it('renders a verified cloud tab: header, provenance, coverage', () => {
+  it('renders a verified cloud tab: summary (shield, site, release), then provenance and coverage', () => {
     const v = popupView(tabRecord(), EXT_VERSION);
     expect(v.protected).toBe(true);
     expect(v.colour).toBe('green');
-    expect(v.header).toEqual({
-      product: 'IntactWarden',
-      origin: 'https://vault.bitwarden.com',
-      deployment: 'Bitwarden cloud (US)',
-      badge: 'Blocks code it cannot verify',
+    expect(v.icon).toBe('green-solid');
+    expect(v.title).toBe('Verified');
+    expect(v.site).toBe('vault.bitwarden.com');
+    // The summary names the deployment, the version and the release by its tag.
+    expect(v.context).toEqual({
+      text: 'Bitwarden cloud (US) · 2026.10.1',
+      release: {
+        text: 'web-v2026.10.1',
+        href: 'https://github.com/bitwarden/clients/releases/tag/web-v2026.10.1',
+        title: 'bitwarden/clients web-v2026.10.1',
+      },
     });
     expect(v.lead).toBeNull();
     expect(v.provenance).toMatchObject({
@@ -116,9 +124,17 @@ describe('popupView', () => {
       assurance: 'Matches GitHub release + published config',
       source: 'Manifest bundled with IntactWarden 0.1.0.',
     });
-    expect(v.coverage).toBe(
-      'Document 1/1 · Scripts 41/41 · WASM 1/1 · Styles 1/1 · Data 3/3 · Unverifiable 0 · Third-party 0',
-    );
+    expect(v.coverage).toEqual({
+      cells: [
+        {label: 'Document', value: '1/1', bad: false},
+        {label: 'Scripts', value: '41/41', bad: false},
+        {label: 'WASM', value: '1/1', bad: false},
+        {label: 'Styles', value: '1/1', bad: false},
+        {label: 'Data', value: '3/3', bad: false},
+      ],
+      others: 'Unverifiable: 0 · Third-party: 0',
+    });
+    expect(v.serverStyleInSummary).toBe(false);
     expect(v.buttons.details).toBe(true);
     expect(v.buttons).not.toHaveProperty('deepVerify');
     expect(v.buttons.checklist).toBeNull();
@@ -154,7 +170,12 @@ describe('popupView', () => {
       'Manifest built in your browser from GitHub release dani-garcia/bw_web_builds v2026.10.1.',
     );
     expect(v.serverStyle).toBe('Server stylesheet: accepted, hides 12 element types.');
+    // Accepted, the stylesheet line is a detail; the summary has the state.
+    expect(v.serverStyleInSummary).toBe(false);
     expect(v.serverStyleNote).toMatch(/^Vaultwarden servers add their own stylesheet/);
+    // An http server keeps its scheme in the summary.
+    expect(v.site).toBe('http://localhost:8080');
+    expect(v.context?.release?.text).toBe('v2026.10.1');
   });
 
   it('an open alert offers the recovery checklist (acknowledged on the incidents page); a closed one nothing', () => {
@@ -213,6 +234,8 @@ describe('popupView', () => {
     expect(v.serverStyle).toBe(
       "Server stylesheet: not accepted. The stylesheet has rules beyond hiding the vault's stock elements.",
     );
+    // Not accepted, it is why the tab is amber: the summary says so.
+    expect(v.serverStyleInSummary).toBe(true);
     expect(v.buttons.allowStyle).toEqual({path: '/css/vaultwarden.css'});
     const allowed = popupView(
       tabRecord({
@@ -325,28 +348,50 @@ describe('popupView', () => {
     });
     const v = popupView(r, EXT_VERSION);
     expect(v.provenance?.version).toBe('2026.11.0 (according to the server)');
-    expect(v.unknownBuild).toBe('Fetching and checking the GitHub release in your browser…');
+    expect(v.context?.text).toBe('Self-hosted server · 2026.11.0 (according to the server)');
+    expect(v.unknownBuild).toEqual({
+      text: 'Fetching and checking the GitHub release in your browser…',
+      running: true,
+    });
+    expect(v.icon).toBe('amber-spinner');
     expect(v.sentence).toBe(
       'This site runs a new build that IntactWarden has not checked against its GitHub release yet.',
     );
   });
 
-  it('builds the coverage line with third-party names', () => {
-    expect(
-      coverageLine(counts({fonts: {ok: 2, total: 2}, thirdParty: ['stripe', 'unknown-id']})),
-    ).toBe(
-      'Document 1/1 · Scripts 41/41 · WASM 1/1 · Styles 1/1 · Data 3/3 · Fonts 2/2 · Unverifiable 0 · Third-party 2 (Stripe, unknown-id)',
+  it('shows only the kinds of file the page loaded, a shortfall in red, and the third parties by name', () => {
+    const c = coverageView(
+      counts({
+        scripts: {ok: 40, total: 41},
+        wasm: {ok: 0, total: 0},
+        fonts: {ok: 2, total: 2},
+        unverifiable: 1,
+        thirdParty: ['stripe', 'unknown-id', 'stripe'],
+      }),
     );
+    expect(c.cells.map(x => `${x.label} ${x.value}${x.bad ? ' bad' : ''}`)).toEqual([
+      'Document 1/1',
+      'Scripts 40/41 bad',
+      'Styles 1/1',
+      'Data 3/3',
+      'Fonts 2/2',
+    ]);
+    expect(c.others).toBe('Unverifiable: 1 · Third-party: 2 (Stripe, unknown-id)');
   });
 
   it('renders in Polish', () => {
     useLang('pl');
     const v = popupView(tabRecord(), EXT_VERSION);
     expect(v.title).toBe('Zweryfikowano');
-    expect(v.header.badge).toBe('Blokuje kod, którego nie może zweryfikować');
-    expect(v.coverage).toBe(
-      'Dokument 1/1 · Skrypty 41/41 · WASM 1/1 · Style 1/1 · Dane 3/3 · Nie do sprawdzenia 0 · Zewnętrzne 0',
-    );
+    expect(v.context?.text).toBe('Chmura Bitwarden (USA) · 2026.10.1');
+    expect(v.coverage?.cells.map(c => c.label)).toEqual([
+      'Dokument',
+      'Skrypty',
+      'WASM',
+      'Style',
+      'Dane',
+    ]);
+    expect(v.coverage?.others).toBe('Nie do sprawdzenia: 0 · Zewnętrzne: 0');
     expect(v.limits[0]).toMatch(/^Odpowiedzi API/);
   });
 });

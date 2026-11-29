@@ -9,8 +9,8 @@
  *   for: it reloads the vault once that job is done, and while no job runs it says so and
  *   "Check now" loads the vault again. A final view the background returns later replaces it for
  *   good.
- * - The popup reloads the tab after allowing the server stylesheet, and keeps an open payment
- *   consent across state updates.
+ * - The popup reloads the tab after allowing the server stylesheet, keeps an open payment
+ *   consent across state updates, and shows the details in a second view with a way back.
  */
 
 import {readFileSync} from 'node:fs';
@@ -623,6 +623,27 @@ describe('popup', () => {
     expect(sent).toEqual([{tab: 7, allowance: {k: 'server-style', path: '/css/vaultwarden.css'}}]);
     expect(page.reloaded).toEqual([[7, {bypassCache: true}]]);
     expect(page.closed()).toBe(1);
+  });
+
+  it('shows the summary first, the details on "Details", and the summary again on "Back"', async () => {
+    const page = await openPage('popup', {current: popup({record: tabRecord()})});
+    const text = (): string => page.app.textContent;
+    expect(text()).toContain('Verified');
+    expect(text()).toContain('vault.bitwarden.com');
+    expect(text()).not.toContain('Where the code comes from');
+    page.app.button('Details')!.click();
+    expect(text()).toContain('Where the code comes from');
+    expect(text()).toContain('What was checked');
+    expect(text()).toContain('What is not checked');
+    expect(page.app.button('All files and headers')).not.toBeNull();
+    // A state update keeps the details view.
+    await page.broadcast('STATE_UPDATED', {tab: 7});
+    expect(text()).toContain('Where the code comes from');
+    const back = page.app.byClass('icon-back')!;
+    expect(back.attributes.get('aria-label')).toBe('Back');
+    back.click();
+    expect(text()).not.toContain('Where the code comes from');
+    expect(page.app.button('Details')).not.toBeNull();
   });
 
   it('keeps an open payment consent across a state update, until its button is gone', async () => {

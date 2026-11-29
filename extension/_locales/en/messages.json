@@ -152,101 +152,29 @@
   "consent_third_party_cancel": {
     "message": "Cancel"
   },
-  "coverage_data": {
-    "message": "Data $OK$/$TOTAL$",
-    "description": "Placeholders: $OK$, $TOTAL$.",
-    "placeholders": {
-      "ok": {
-        "content": "$1"
-      },
-      "total": {
-        "content": "$2"
-      }
-    }
+  "coverage_label_document": {
+    "message": "Document"
   },
-  "coverage_document": {
-    "message": "Document $OK$/$TOTAL$",
-    "description": "Placeholders: $OK$, $TOTAL$.",
-    "placeholders": {
-      "ok": {
-        "content": "$1"
-      },
-      "total": {
-        "content": "$2"
-      }
-    }
+  "coverage_label_scripts": {
+    "message": "Scripts"
   },
-  "coverage_fonts": {
-    "message": "Fonts $OK$/$TOTAL$",
-    "description": "Placeholders: $OK$, $TOTAL$.",
-    "placeholders": {
-      "ok": {
-        "content": "$1"
-      },
-      "total": {
-        "content": "$2"
-      }
-    }
+  "coverage_label_wasm": {
+    "message": "WASM"
   },
-  "coverage_scripts": {
-    "message": "Scripts $OK$/$TOTAL$",
-    "description": "Placeholders: $OK$, $TOTAL$.",
-    "placeholders": {
-      "ok": {
-        "content": "$1"
-      },
-      "total": {
-        "content": "$2"
-      }
-    }
+  "coverage_label_styles": {
+    "message": "Styles"
   },
-  "coverage_styles": {
-    "message": "Styles $OK$/$TOTAL$",
-    "description": "Placeholders: $OK$, $TOTAL$.",
-    "placeholders": {
-      "ok": {
-        "content": "$1"
-      },
-      "total": {
-        "content": "$2"
-      }
-    }
+  "coverage_label_data": {
+    "message": "Data"
   },
-  "coverage_third_party": {
-    "message": "Third-party $COUNT$ ($NAMES$)",
-    "description": "Placeholders: $COUNT$, $NAMES$.",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      },
-      "names": {
-        "content": "$2"
-      }
-    }
+  "coverage_label_fonts": {
+    "message": "Fonts"
   },
-  "coverage_third_party_none": {
-    "message": "Third-party 0"
+  "coverage_label_unverifiable": {
+    "message": "Unverifiable"
   },
-  "coverage_unverifiable": {
-    "message": "Unverifiable $COUNT$",
-    "description": "Placeholders: $COUNT$.",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "coverage_wasm": {
-    "message": "WASM $OK$/$TOTAL$",
-    "description": "Placeholders: $OK$, $TOTAL$.",
-    "placeholders": {
-      "ok": {
-        "content": "$1"
-      },
-      "total": {
-        "content": "$2"
-      }
-    }
+  "coverage_label_third_party": {
+    "message": "Third-party"
   },
   "deployment_cloud_eu": {
     "message": "Bitwarden cloud (EU)"
@@ -1059,6 +987,12 @@
       }
     }
   },
+  "popup_btn_all_files": {
+    "message": "All files and headers"
+  },
+  "popup_btn_back": {
+    "message": "Back"
+  },
   "popup_btn_checklist": {
     "message": "Recovery checklist"
   },
@@ -1136,9 +1070,6 @@
   },
   "popup_provenance_heading": {
     "message": "Where the code comes from"
-  },
-  "popup_reasons_heading": {
-    "message": "Why"
   },
   "popup_self_hosted_lead": {
     "message": "Server you added on $DATE$. This proves the code, not who runs the server.",
@@ -1547,9 +1478,6 @@
   },
   "third_party_stripe": {
     "message": "Stripe"
-  },
-  "popup_badge": {
-    "message": "Blocks code it cannot verify"
   },
   "popup_blocked_page_title": {
     "message": "IntactWarden stopped the page in this tab"

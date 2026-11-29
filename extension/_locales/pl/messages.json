@@ -151,93 +151,29 @@
   "consent_third_party_cancel": {
     "message": "Anuluj"
   },
-  "coverage_data": {
-    "message": "Dane $OK$/$TOTAL$",
-    "placeholders": {
-      "ok": {
-        "content": "$1"
-      },
-      "total": {
-        "content": "$2"
-      }
-    }
+  "coverage_label_document": {
+    "message": "Dokument"
   },
-  "coverage_document": {
-    "message": "Dokument $OK$/$TOTAL$",
-    "placeholders": {
-      "ok": {
-        "content": "$1"
-      },
-      "total": {
-        "content": "$2"
-      }
-    }
+  "coverage_label_scripts": {
+    "message": "Skrypty"
   },
-  "coverage_fonts": {
-    "message": "Czcionki $OK$/$TOTAL$",
-    "placeholders": {
-      "ok": {
-        "content": "$1"
-      },
-      "total": {
-        "content": "$2"
-      }
-    }
+  "coverage_label_wasm": {
+    "message": "WASM"
   },
-  "coverage_scripts": {
-    "message": "Skrypty $OK$/$TOTAL$",
-    "placeholders": {
-      "ok": {
-        "content": "$1"
-      },
-      "total": {
-        "content": "$2"
-      }
-    }
+  "coverage_label_styles": {
+    "message": "Style"
   },
-  "coverage_styles": {
-    "message": "Style $OK$/$TOTAL$",
-    "placeholders": {
-      "ok": {
-        "content": "$1"
-      },
-      "total": {
-        "content": "$2"
-      }
-    }
+  "coverage_label_data": {
+    "message": "Dane"
   },
-  "coverage_third_party": {
-    "message": "Zewnętrzne $COUNT$ ($NAMES$)",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      },
-      "names": {
-        "content": "$2"
-      }
-    }
+  "coverage_label_fonts": {
+    "message": "Czcionki"
   },
-  "coverage_third_party_none": {
-    "message": "Zewnętrzne 0"
+  "coverage_label_unverifiable": {
+    "message": "Nie do sprawdzenia"
   },
-  "coverage_unverifiable": {
-    "message": "Nie do sprawdzenia $COUNT$",
-    "placeholders": {
-      "count": {
-        "content": "$1"
-      }
-    }
-  },
-  "coverage_wasm": {
-    "message": "WASM $OK$/$TOTAL$",
-    "placeholders": {
-      "ok": {
-        "content": "$1"
-      },
-      "total": {
-        "content": "$2"
-      }
-    }
+  "coverage_label_third_party": {
+    "message": "Zewnętrzne"
   },
   "deployment_cloud_eu": {
     "message": "Chmura Bitwarden (UE)"
@@ -1021,6 +957,12 @@
       }
     }
   },
+  "popup_btn_all_files": {
+    "message": "Wszystkie pliki i nagłówki"
+  },
+  "popup_btn_back": {
+    "message": "Wstecz"
+  },
   "popup_btn_checklist": {
     "message": "Lista kroków naprawczych"
   },
@@ -1096,9 +1038,6 @@
   },
   "popup_provenance_heading": {
     "message": "Skąd pochodzi kod"
-  },
-  "popup_reasons_heading": {
-    "message": "Dlaczego"
   },
   "popup_self_hosted_lead": {
     "message": "Serwer dodany $DATE$. To potwierdza kod, a nie to, kto prowadzi serwer.",
@@ -1495,9 +1434,6 @@
   },
   "third_party_stripe": {
     "message": "Stripe"
-  },
-  "popup_badge": {
-    "message": "Blokuje kod, którego nie może zweryfikować"
   },
   "popup_blocked_page_title": {
     "message": "IntactWarden zatrzymał stronę w tej karcie"

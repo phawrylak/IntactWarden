@@ -3,10 +3,14 @@
  * persisted TabStateRecord the background returns for the tab (R10); output
  * is localised text and the buttons to offer. It never computes a verdict:
  * state, reasons and flags are shown as the engine wrote them.
+ *
+ * The popup has a summary (the state, the site, what to do) and a details view (where the code
+ * comes from, what was checked, what is not); ./main.ts switches between them.
  */
 
 import {type AppId, type CoverageCounts, type TabStateRecord} from '../../contracts.ts';
 import {matchPatternFor} from '../../deployments/serverAddress.ts';
+import type {ActionIcon} from '../../platform/iconPaths.ts';
 import {tn} from '../../i18n/plural.ts';
 import {t} from '../../i18n/t.ts';
 import {
@@ -49,6 +53,8 @@ export interface ProvenanceView {
   /** "2026.10.1", or "2026.11.0 (server-asserted)" when no build is bound. */
   readonly version: string | null;
   readonly release: LinkView | null;
+  /** The same release by its tag alone ("web-v2026.10.1"), the full name as a tooltip. */
+  readonly releaseTag: LinkView | null;
   readonly commit: LinkView | null;
   readonly assurance: string | null;
   /** "Bundled with IntactWarden 1.0.0" / "Built in your browser from GitHub release …". */
@@ -57,6 +63,7 @@ export interface ProvenanceView {
 }
 
 export interface PopupButtons {
+  /** The Details page (every file and header of the tab's documents) has something to show. */
   readonly details: boolean;
   /** Opens the incidents page at the open alert: its recovery steps and the one Acknowledge. */
   readonly checklist: {readonly incidentId: string} | null;
@@ -73,25 +80,41 @@ export interface PopupButtons {
   }[];
 }
 
+/** One cell of "What was checked": "41/41" over "Scripts". */
+export interface CoverageCell {
+  readonly label: string;
+  readonly value: string;
+  /** Fewer files matched than were loaded: shown in red. */
+  readonly bad: boolean;
+}
+
+/** What was checked: a cell per kind of file, then "Unverifiable: 0 · Third-party: 1 (Stripe)". */
+export interface CoverageView {
+  readonly cells: readonly CoverageCell[];
+  readonly others: string;
+}
+
 export interface PopupView {
   readonly protected: boolean;
   readonly colour: string;
-  readonly header: {
-    readonly product: string;
-    readonly origin: string | null;
-    readonly deployment: string | null;
-    readonly badge: string | null;
-  };
+  /** The toolbar icon of the state, shown large at the top of the summary. */
+  readonly icon: ActionIcon;
+  /** The tab's origin, without "https://" (an http server keeps its scheme). */
+  readonly site: string | null;
+  /** "Bitwarden cloud (US) · 2026.10.1" and the GitHub release it comes from. */
+  readonly context: {readonly text: string; readonly release: LinkView | null} | null;
   readonly lead: string | null;
   readonly title: string;
   readonly sentence: string;
   readonly reasons: readonly string[];
   readonly flags: readonly string[];
   readonly alert: string | null;
-  readonly unknownBuild: string | null;
+  readonly unknownBuild: {readonly text: string; readonly running: boolean} | null;
   readonly provenance: ProvenanceView | null;
-  readonly coverage: string | null;
+  readonly coverage: CoverageView | null;
   readonly serverStyle: string | null;
+  /** The server stylesheet line belongs in the summary: it is why the tab is amber. */
+  readonly serverStyleInSummary: boolean;
   readonly serverStyleNote: string | null;
   readonly coResident: string | null;
   readonly limits: readonly string[];
@@ -121,26 +144,40 @@ export function thirdPartyConsent(vendor: string): readonly string[] {
   ];
 }
 
-/** What was checked: "Document 1/1 · Scripts 41/41 · … · Third-party 1 (Stripe)". */
-export function coverageLine(c: CoverageCounts): string {
-  const parts = [
-    t('coverage_document', [String(c.document.ok), String(c.document.total)]),
-    t('coverage_scripts', [String(c.scripts.ok), String(c.scripts.total)]),
+/** What was checked, one cell per kind of file; kinds the page did not load are left out. */
+export function coverageView(c: CoverageCounts): CoverageView {
+  const cell = (key: string, n: {ok: number; total: number}): CoverageCell => ({
+    label: t(key),
+    value: `${n.ok}/${n.total}`,
+    bad: n.ok < n.total,
+  });
+  const cells = [
+    cell('coverage_label_document', c.document),
+    cell('coverage_label_scripts', c.scripts),
   ];
-  if (c.wasm.total > 0) parts.push(t('coverage_wasm', [String(c.wasm.ok), String(c.wasm.total)]));
-  if (c.styles.total > 0)
-    parts.push(t('coverage_styles', [String(c.styles.ok), String(c.styles.total)]));
-  if (c.data.total > 0) parts.push(t('coverage_data', [String(c.data.ok), String(c.data.total)]));
-  if (c.fonts.total > 0)
-    parts.push(t('coverage_fonts', [String(c.fonts.ok), String(c.fonts.total)]));
-  parts.push(t('coverage_unverifiable', [String(c.unverifiable)]));
+  if (c.wasm.total > 0) cells.push(cell('coverage_label_wasm', c.wasm));
+  if (c.styles.total > 0) cells.push(cell('coverage_label_styles', c.styles));
+  if (c.data.total > 0) cells.push(cell('coverage_label_data', c.data));
+  if (c.fonts.total > 0) cells.push(cell('coverage_label_fonts', c.fonts));
   const tp = [...new Set(c.thirdParty)];
-  parts.push(
-    tp.length === 0
-      ? t('coverage_third_party_none')
-      : t('coverage_third_party', [String(tp.length), tp.map(thirdPartyName).join(', ')]),
-  );
-  return parts.join(' · ');
+  const others = [
+    `${t('coverage_label_unverifiable')}: ${c.unverifiable}`,
+    `${t('coverage_label_third_party')}: ${tp.length}` +
+      (tp.length > 0 ? ` (${tp.map(thirdPartyName).join(', ')})` : ''),
+  ].join(' · ');
+  return {cells, others};
+}
+
+/** "vault.bitwarden.com" for https; an http server keeps its scheme, so it is never mistaken. */
+export function siteOf(origin: string | null): string | null {
+  if (origin === null) return null;
+  return origin.startsWith('https://') ? origin.slice('https://'.length) : origin;
+}
+
+function context(p: ProvenanceView | null): PopupView['context'] {
+  if (p === null) return null;
+  const text = [p.deployment, p.version].filter((x): x is string => x !== null).join(' · ');
+  return text === '' && p.releaseTag === null ? null : {text, release: p.releaseTag};
 }
 
 function provenance(record: TabStateRecord, extVersion: string): ProvenanceView | null {
@@ -150,11 +187,15 @@ function provenance(record: TabStateRecord, extVersion: string): ProvenanceView 
   const deploymentKey = record.deploymentId ? keyFor(DEPLOYMENT_LABEL, record.deploymentId) : null;
   let version: string | null = null;
   let release: LinkView | null = null;
+  let releaseTag: LinkView | null = null;
   let source: string | null = null;
   if (b !== null) {
     version = b.version;
     const name = releaseName(b.repo, b.tag);
-    if (name) release = {text: name, href: releaseUrl(b.repo, b.tag)};
+    if (name) {
+      release = {text: name, href: releaseUrl(b.repo, b.tag)};
+      releaseTag = {text: b.tag, href: release.href, title: name};
+    }
     source =
       b.source === 'bundled'
         ? t('provenance_bundled', [extVersion])
@@ -162,7 +203,10 @@ function provenance(record: TabStateRecord, extVersion: string): ProvenanceView 
   } else if (isVersion(record.hint?.version)) {
     version = t('provenance_server_asserted', [record.hint.version]);
     const hinted = hintedRelease(app, record.hint.version);
-    if (hinted) release = {text: hinted.name, href: releaseUrl(hinted.repo, hinted.tag)};
+    if (hinted) {
+      release = {text: hinted.name, href: releaseUrl(hinted.repo, hinted.tag)};
+      releaseTag = {text: hinted.tag, href: release.href, title: hinted.name};
+    }
   }
   const commit =
     b && commitUrl(b.repo, b.commit)
@@ -173,6 +217,7 @@ function provenance(record: TabStateRecord, extVersion: string): ProvenanceView 
     deployment: deploymentKey ? t(deploymentKey) : null,
     version,
     release,
+    releaseTag,
     commit,
     // A red state says the page does not match its release; the manifest's assurance class
     // below it would say the opposite.
@@ -183,12 +228,14 @@ function provenance(record: TabStateRecord, extVersion: string): ProvenanceView 
   };
 }
 
-function unknownBuildLine(record: TabStateRecord): string | null {
+function unknownBuildLine(record: TabStateRecord): PopupView['unknownBuild'] {
   const u = record.unknownBuild;
   if (u === null) return null;
-  if (u.phase === 'hint') return t('popup_unknown_hint');
-  if (u.phase === 'deep-verify') return t('popup_unknown_deep_verify');
-  return u.failure ? t('popup_unknown_failed', [t(FAILURE_LABEL[u.failure])]) : null;
+  if (u.phase === 'hint') return {text: t('popup_unknown_hint'), running: true};
+  if (u.phase === 'deep-verify') return {text: t('popup_unknown_deep_verify'), running: true};
+  return u.failure
+    ? {text: t('popup_unknown_failed', [t(FAILURE_LABEL[u.failure])]), running: false}
+    : null;
 }
 
 function serverStyle(record: TabStateRecord): {line: string | null; note: string | null} {
@@ -249,12 +296,9 @@ export function popupView(record: TabStateRecord | null, extVersion: string): Po
     return {
       protected: false,
       colour: 'none',
-      header: {
-        product: t('extName'),
-        origin: record?.origin ?? null,
-        deployment: null,
-        badge: null,
-      },
+      icon: 'default',
+      site: siteOf(record?.origin ?? null),
+      context: null,
       lead: null,
       title: t('popup_not_protected_title'),
       sentence: t('state_NOT_PROTECTED_desc'),
@@ -265,6 +309,7 @@ export function popupView(record: TabStateRecord | null, extVersion: string): Po
       provenance: null,
       coverage: null,
       serverStyle: null,
+      serverStyleInSummary: false,
       serverStyleNote: null,
       coResident: null,
       limits: [],
@@ -273,19 +318,16 @@ export function popupView(record: TabStateRecord | null, extVersion: string): Po
   }
   const top = record.top;
   const retroAt = top?.binding?.retroAt ?? null;
-  const deploymentKey = record.deploymentId ? keyFor(DEPLOYMENT_LABEL, record.deploymentId) : null;
   const style = serverStyle(record);
   const alert = record.alert;
   const colour = colourFor(record.state, record.flags);
+  const prov = provenance(record, extVersion);
   return {
     protected: true,
     colour,
-    header: {
-      product: t('extName'),
-      origin: record.origin,
-      deployment: deploymentKey ? t(deploymentKey) : null,
-      badge: t('popup_badge'),
-    },
+    icon: toolbarIconFor(record.state, record.flags),
+    site: siteOf(record.origin),
+    context: context(prov),
     lead: selfHostedLead(record),
     title: checking ? t('outcome_pending') : stateTitle(record.state),
     sentence: checking ? t('flag_checking') : stateDescription(record.state),
@@ -299,9 +341,10 @@ export function popupView(record: TabStateRecord | null, extVersion: string): Po
         ? t('popup_alert_unacknowledged', [stateTitle(alert.state), formatDateTime(alert.at)])
         : null,
     unknownBuild: unknownBuildLine(record),
-    provenance: provenance(record, extVersion),
-    coverage: top ? coverageLine(top.counts) : null,
+    provenance: prov,
+    coverage: top ? coverageView(top.counts) : null,
     serverStyle: style.line,
+    serverStyleInSummary: style.line !== null && record.state === 'UNVERIFIED_STYLE',
     serverStyleNote: style.note,
     coResident: top?.coResident
       ? t('popup_co_resident_source', [top.coResident.sourcePath, formatTime(record.updatedAt)])
