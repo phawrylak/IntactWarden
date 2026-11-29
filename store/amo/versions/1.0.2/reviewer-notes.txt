@@ -3,6 +3,7 @@ IntactWarden 1.0.2 (1.0.1 was approved). Changes:
 - Blocks web vault releases older than a minimum version and, on the Bitwarden cloud, builds older than the newest one seen there.
 - Records whether GitHub marks a release immutable (one more field read from the release metadata it already fetches).
 - An optional waiting time for new releases (off by default): within it a page of a new release is held behind the blocked page until the user chooses "Open anyway" (remembered per release in storage.local, 30 days); meanwhile it asks the GitHub API again about that release (the same endpoints as deep verify, at most every 15 minutes).
+- A setting that never offers to allow a payment script; the consent text recommends account credit first.
 - A simpler popup with the release date; a hint on the blocked page for rebuilt Vaultwarden web vaults.
 - No new permissions and no new hosts. Full list: https://github.com/phawrylak/IntactWarden/blob/v1.0.2/CHANGELOG.md
 

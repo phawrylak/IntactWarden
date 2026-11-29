@@ -8,6 +8,7 @@ IntactWarden 1.0.2 może czekać z nowym wydaniem, ma prostsze okienko i zamyka 
 
 **Zmienione**
 
+- **Skrypty płatności**: zanim zezwolisz na skrypt Stripe, Braintree lub PayPal, IntactWarden poleca zamiast tego doładowanie konta (PayPal lub Bitcoin, bez skryptu na stronie sejfu), a w Ustawieniach można tę możliwość wyłączyć na stałe.
 - **Minimalne wersje sejfu**: wydanie starsze od tej wersji o więcej niż ok. trzy miesiące w chmurze Bitwarden albo dwanaście miesięcy na własnym serwerze jest blokowane jako „Kompilacja niezweryfikowana”, nawet jeśli zgadza się z GitHubem.
 - **Ostrzej w chmurze Bitwarden**: kompilacja starsza niż najnowsza, którą ta przeglądarka tam widziała, jest blokowana, a „Kompilacja niezweryfikowana” nie ma tam opcji „Kontynuuj jednorazowo”.
 - Niezgodność na serwerze Vaultwarden wskazuje teraz przewodnik dla sejfów przebudowanych ze źródeł przez dystrybucję (Arch Linux, NixOS).
