@@ -1474,6 +1474,49 @@ export const SCENARIOS: readonly Scenario[] = [
     },
   },
   {
+    id: 'vw-new-release',
+    title:
+      'A waiting time for new releases of 24 hours; Vaultwarden 2026.10.1, published on the GitHub ' +
+      'mirror an hour ago, not bundled → deep verify, then the vault is New release (amber, ' +
+      'allowed) and the tab state carries the release time; the waiting time turned off → ' +
+      'VERIFIED without a reload',
+    pkg: 'bitwarden-only',
+    async run(d, fx) {
+      await d.ui('UI_SET_SETTINGS', {patch: {releaseWaitHours: 24}});
+      await addInstance(d, fx.vaultwarden);
+      const url = `${fx.vaultwarden.origin}/`;
+      const tab = await d.open(url);
+      // NEW_BUILD's blocked page, deep verify from the mirror, then the page reloads the vault.
+      await poll(
+        'the vault, deep verified and reloaded',
+        () => d.tabUrl(tab),
+        u => u === url,
+        180_000,
+      );
+      const amber = await waitForState(
+        d,
+        tab,
+        'NEW_RELEASE',
+        s => s.top?.binding?.buildId === VW_BUILD && allScriptsOk(s),
+        60_000,
+      );
+      expect(amber.reasons).toEqual(['recent']);
+      const released = amber.top!.binding!.releasedAt;
+      expect(released).not.toBeNull();
+      expect(Date.now() - released!).toBeGreaterThan(30 * 60 * 1000);
+      expect(Date.now() - released!).toBeLessThan(6 * 60 * 60 * 1000);
+      expect(await d.notifications()).toEqual([]);
+      await d.ui('UI_SET_SETTINGS', {patch: {releaseWaitHours: 0}});
+      await waitForState(d, tab, 'VERIFIED', s => s.top?.binding?.buildId === VW_BUILD);
+      return [
+        'waiting time 24 hours: the vault of a release published an hour ago is New release ' +
+          `(recent), released ${new Date(released!).toISOString()}`,
+        'waiting time off: VERIFIED without a reload',
+        await expectPrivateStorage(d),
+      ];
+    },
+  },
+  {
     id: 'vw-unknown-build',
     title:
       'Vaultwarden 2026.10.1 not bundled (package with Bitwarden cores only) → the blocked page ' +
