@@ -30,12 +30,16 @@ Bitwarden, Inc. or the Vaultwarden project.
 
 <table>
 <tr>
-<td align="center"><img src="docs/screenshots/popup-verified.png" width="240" alt="The IntactWarden popup on vault.bitwarden.com: Verified, with the release and commit the code comes from"><br>The vault runs its GitHub release</td>
-<td align="center"><img src="docs/screenshots/blocked-mismatch.png" width="520" alt="A page blocked as Mismatch, with the hash IntactWarden saw"><br>Code that does not match is blocked</td>
+<td align="center" valign="top"><img src="docs/screenshots/popup-verified.png" width="240" alt="The IntactWarden popup on vault.bitwarden.com: Verified, with the release the code comes from"><br>The vault runs its GitHub release</td>
+<td align="center" valign="top"><img src="docs/screenshots/popup-details.png" width="240" alt="The popup's details: the release, commit and release file hash, and what was checked"><br><b>Details</b> in the popup</td>
+</tr>
+<tr>
+<td align="center" colspan="2"><img src="docs/screenshots/blocked-mismatch.png" width="520" alt="A page blocked as Mismatch, with the hash IntactWarden saw"><br>Code that does not match is blocked</td>
 </tr>
 </table>
 
-**Details** lists every file the page loaded, with the hash IntactWarden expected and the hash it saw:
+The **Details** page lists every file the page loaded, with the hash IntactWarden expected and the
+hash it saw:
 
 ![The details page for vault.bitwarden.com: every script, font and image with its expected and observed hash](docs/screenshots/details.png)
 

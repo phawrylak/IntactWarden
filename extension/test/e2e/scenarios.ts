@@ -208,7 +208,7 @@ export interface E2EDriver {
 
 /** The toolbar popup of one tab (`popup`). */
 export interface PopupHandle {
-  /** The popup's text as shown, once its verdict (`.state-title`) has rendered. */
+  /** The popup's text as shown, once a view has rendered (the summary's `.state-title`, or the bar of the details or consent view). */
   text(): Promise<string>;
   /** Clicks the button with exactly this label (waits for it). */
   click(label: string): Promise<void>;
@@ -636,14 +636,19 @@ async function navigateToLazyRoute(d: E2EDriver, tab: number, hash: string): Pro
   await d.setHash(tab, hash);
 }
 
-/** The popup text for `tab`, checked to contain each of `want` and none of `absent`. */
+/**
+ * The popup text for `tab`, checked to contain each of `want` and none of `absent`; with
+ * `details`, the text of the popup's details view (after "Details").
+ */
 async function popupHas(
   d: E2EDriver,
   tab: number,
   want: readonly string[],
   absent: readonly string[] = [],
+  options: {readonly details?: boolean} = {},
 ): Promise<string> {
   const popup = await d.popup(tab);
+  if (options.details === true) await popup.click('Details');
   const text = await popup.text();
   await popup.close();
   for (const w of want) expect(text, 'popup text').toContain(w);
@@ -1247,13 +1252,20 @@ export const SCENARIOS: readonly Scenario[] = [
         summary(t),
         `server style ${t.top!.serverStyle!.path} accepted, hides ${t.top!.serverStyle!.hiddenCount} selectors`,
       ];
-      // The popup shows the verdict, the stylesheet line and the Vaultwarden note (en catalogue).
+      // The popup's details show the verdict, the stylesheet line and the Vaultwarden note (en
+      // catalogue).
       lines.push(
-        await popupHas(d, tab, [
-          'Verified',
-          `Server stylesheet: accepted, hides ${t.top!.serverStyle!.hiddenCount} element types.`,
-          'Vaultwarden servers add their own stylesheet.',
-        ]),
+        await popupHas(
+          d,
+          tab,
+          [
+            'Verified',
+            `Server stylesheet: accepted, hides ${t.top!.serverStyle!.hiddenCount} element types.`,
+            'Vaultwarden servers add their own stylesheet.',
+          ],
+          [],
+          {details: true},
+        ),
         await expectPrivateStorage(d),
       );
       return lines;
