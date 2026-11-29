@@ -33,6 +33,42 @@ next run puts these files back over edits made on AMO's website. A dry run witho
 the description, the developer comments and the privacy policy by their words alone, so it does not
 show a change that only touches their formatting.
 
+## Writing release notes
+
+The release notes of a version are shown on AMO and, in English, as the notes of its GitHub
+release, so they use only what both show alike: one opening sentence, then a bold line for each
+section with a list under it, and the link to the GitHub release as the last paragraph (the GitHub
+release leaves that paragraph out). Leave out a section with nothing in it; keep each item on one
+line, starting with a bold name for a new feature. Write both languages in the same shape:
+`tools/amo-notes.test.ts` checks it, with AMO's limit of 3000 characters and the Markdown AMO keeps.
+
+```markdown
+IntactWarden 1.2.3 does one thing better.
+
+**New**
+
+- **A feature's name**: what it does for you, in a sentence or two.
+
+**Changed**
+
+- What works differently now.
+
+**Fixed**
+
+- What no longer goes wrong.
+
+**Updating from 1.2.2**
+
+- What you need to do, if anything.
+
+Apart from AMO's signature, every file of this package is byte-identical to the GitHub release
+v1.2.3: https://github.com/phawrylak/IntactWarden/releases/tag/v1.2.3
+```
+
+Each paragraph and item is one line in the file (the example wraps the last one only to fit here),
+and a blank line separates a section's bold line from its list, as some Markdown readers need.
+The notes of 1.0.1 are kept as AMO shows them.
+
 ## Screenshots
 
 Each screenshot is a 1280 × 800 PNG with 8-bit RGB or RGBA colour, the size AMO recommends, and

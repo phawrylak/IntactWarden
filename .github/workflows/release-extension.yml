@@ -158,16 +158,16 @@ jobs:
           self="https://github.com/$REPO/releases/tag/$GITHUB_REF_NAME"
           {
             awk -v self="$self" 'BEGIN { RS = ""; ORS = "\n\n" } index($0, self) == 0' "$notes"
-            echo '---'
+            echo '**Check the files**'
             echo
-            echo "Built by \`release-extension.yml\` from the signed tag \`$GITHUB_REF_NAME\`. Check the files with:"
+            echo "Built by \`release-extension.yml\` from the signed tag \`$GITHUB_REF_NAME\`, with GitHub build provenance:"
             echo
-            echo '```'
+            echo '```sh'
             echo 'sha256sum --ignore-missing -c SHA256SUMS'
             echo "gh attestation verify intactwarden-$VERSION-firefox.zip --repo $REPO --signer-workflow $REPO/.github/workflows/release-extension.yml --source-ref refs/tags/$GITHUB_REF_NAME"
             echo '```'
             echo
-            echo "All changes: [CHANGELOG.md](https://github.com/$REPO/blob/$GITHUB_REF_NAME/CHANGELOG.md)."
+            echo "**All changes**: [CHANGELOG.md](https://github.com/$REPO/blob/$GITHUB_REF_NAME/CHANGELOG.md)"
           } > "$RUNNER_TEMP/release/release-notes.md"
           cat "$RUNNER_TEMP/release/release-notes.md"
       - name: Upload the release files

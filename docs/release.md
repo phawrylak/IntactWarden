@@ -14,7 +14,8 @@ A release is one `MAJOR.MINOR.PATCH` version, one signed tag
 1. **Prepare** the version in both files, a [CHANGELOG](../CHANGELOG.md) entry dated with the day of
    the tag (the tag's source tarball includes it), complete English and Polish strings, a
    [privacy policy](privacy.md) that still lists every network request, and the
-   [AMO listing](../store/amo/README.md): the version's release notes and notes for the reviewer in
+   [AMO listing](../store/amo/README.md): the version's release notes
+   ([in this shape](../store/amo/README.md#writing-release-notes)) and notes for the reviewer in
    `store/amo/versions/<version>/`, and any change to the listing (summary, description, developer
    comments, screenshots and captions, AMO's copy of the privacy policy). A changed summary starts
    AMO's content review.

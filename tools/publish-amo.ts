@@ -113,6 +113,19 @@ async function releaseKeyFpr(deps: Deps, commit: string): Promise<string> {
   return fpr;
 }
 
+/**
+ * Markdown that AMO removes together with its text, or null: AMO keeps only bold, italic, links,
+ * lists, blockquotes and code, and drops a heading or an image whole (a horizontal rule has no
+ * text to lose).
+ */
+export function droppedMarkdown(md: string): string | null {
+  if (/^ {0,3}#{1,6}(\s|$)/m.test(md)) return 'a heading';
+  if (/^[^\n]*\S[^\n]*\n {0,3}(=+|-+) *$/m.test(md))
+    return 'a heading (a line underlined with = or -)';
+  if (md.includes('![')) return 'an image';
+  return null;
+}
+
 /** The version's notes on AMO: release notes for users, and notes for AMO's reviewer. */
 export interface VersionNotes {
   readonly releaseNotes: {readonly 'en-US': string; readonly pl: string};
@@ -128,6 +141,9 @@ async function readNotes(deps: Deps, commit: string, version: string): Promise<V
       throw new Refusal(`${path} is missing or empty at the tag`);
     // AMO's limit for release notes (each language) and for the notes to the reviewer.
     if (r.stdout.trim().length > 3000) throw new Refusal(`${path} is longer than 3000 characters`);
+    const dropped = name.endsWith('.md') ? droppedMarkdown(r.stdout) : null;
+    if (dropped !== null)
+      throw new Refusal(`${path} has ${dropped}, which AMO removes with its text`);
     return r.stdout.trim();
   };
   return {
