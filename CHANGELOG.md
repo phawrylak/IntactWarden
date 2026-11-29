@@ -33,8 +33,16 @@ All notable changes to this project are documented here. The project follows
 - **A hint for rebuilt Vaultwarden web vaults**: a Mismatch on a Vaultwarden server now says that a
   web vault a distribution rebuilt from source (Arch Linux, NixOS) gives Mismatch too, and links to
   the guide's `WEB_VAULT_FOLDER` advice. The block itself is unchanged.
-- **Manifests are kept**: the code that builds manifests did not change, so this update keeps the
-  manifests built by 1.0.1 and downloads no release again.
+- **Wait before using a new release** (settings, off by default): for the number of hours you set,
+  from 1 to 72, a page of a release GitHub published (or whose file it last uploaded) less than
+  that long ago waits behind a page that says the release is new (New release, amber), so you can
+  wait before you unlock your vault: a harmful release is sometimes found and withdrawn within
+  hours. **Open anyway** there opens the release in every tab and is remembered; its pages are then
+  New release until the time ends. Meanwhile, when a page of it loads, IntactWarden asks GitHub
+  again, at most every 15 minutes per release, whether the release is still there unchanged: a
+  release that is gone is Build not verified, one whose file or tag changed is Disputed. Once the
+  time has passed, the release turns green after one more check, and a waiting page opens by
+  itself.
 - **A simpler popup**: clicking the icon shows the state's shield, a sentence, the site, the
   release it runs and what to do; in most states it fits Firefox's popup without scrolling.
   **Details** shows where the code comes from, what was checked (one tile per kind of file) and
@@ -42,6 +50,10 @@ All notable changes to this project are documented here. The project follows
   The payment-script consent has its own view. Alerts and Settings are the bell and the gear at the
   top.
 
+- **The release date in the popup**: next to the version, the popup shows when GitHub published
+  the release, for releases this browser checks from this version on.
+- **Manifests are kept**: the code that builds manifests did not change, so this update keeps the
+  manifests built by 1.0.1 and downloads no release again.
 ## 1.0.1 (2026-11-28)
 
 - **Two GitHub permissions instead of four**: release files are downloaded through the GitHub API

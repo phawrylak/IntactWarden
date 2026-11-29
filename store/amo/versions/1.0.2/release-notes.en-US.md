@@ -1,8 +1,9 @@
-IntactWarden 1.0.2 has a simpler popup and closes a few ways around its checks.
+IntactWarden 1.0.2 can wait before a new release, has a simpler popup and closes a few ways around its checks.
 
 **New**
 
-- **A simpler popup**: the state, the site and the release it runs come first; Details shows where the code comes from and what was checked.
+- **Wait before using a new release** (Settings, off by default): for the number of hours you set, from 1 to 72, a page of a new release waits behind a page that says so, because harmful releases are sometimes found and withdrawn within hours. "Open anyway" opens the release; meanwhile IntactWarden asks GitHub again whether it is still there unchanged.
+- **A simpler popup**: the state, the site and the release it runs, with the date GitHub published it, come first; Details shows where the code comes from and what was checked.
 - **Immutable releases**: IntactWarden records whether GitHub marks a release immutable, so that its files and tag can no longer change, and a release that later loses the mark is Disputed.
 
 **Changed**

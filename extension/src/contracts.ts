@@ -62,7 +62,11 @@ export type Unsubscribe = () => void;
  * Status of a build as far as this browser knows: 'disputed' when GitHub now contradicts the local
  * pin of its release (policy/evaluate.ts votes DISPUTED `pin-changed`).
  */
-export type BuildStatus = 'current' | 'disputed';
+/**
+ * `withdrawn`: the release is no longer on GitHub (the check of a new release found its release or
+ * asset gone); the page is Build not verified until a later check finds it again.
+ */
+export type BuildStatus = 'current' | 'disputed' | 'withdrawn';
 
 /** A release of one app variant. */
 export interface ReleaseKey {
@@ -84,16 +88,29 @@ export interface Settings {
   readonly v: 1;
   /** Browser notification on every new red state (default on; needs the permission). */
   readonly notifications: boolean;
+  /**
+   * Hours a release stays New release (amber) after GitHub published it: 0 (the default) turns it
+   * off, at most RELEASE_WAIT_MAX_HOURS.
+   */
+  readonly releaseWaitHours: number;
 }
+
+/** The longest waiting time for new releases (Settings.releaseWaitHours). */
+export const RELEASE_WAIT_MAX_HOURS = 72;
+
+/** How often, at most, the trust store asks GitHub again about one new release (checkRelease). */
+export const RELEASE_CHECK_INTERVAL_MS = 15 * 60 * 1000;
 
 export const DEFAULT_SETTINGS: Settings = Object.freeze({
   v: 1,
   notifications: true,
+  releaseWaitHours: 0,
 }) as Settings;
 
 /** A partial update of Settings. */
 export interface SettingsPatch {
   readonly notifications?: boolean;
+  readonly releaseWaitHours?: number;
 }
 
 // ===========================================================================
@@ -210,6 +227,14 @@ export interface CoreRef {
   readonly source: CoreSource;
   readonly addedAt: EpochMs;
   readonly status: BuildStatus;
+  /**
+   * When GitHub published the release or last uploaded its asset, whichever is later, as GitHub
+   * listed it when this browser built the core or last checked the release. Absent for a bundled
+   * core and for one built before IntactWarden recorded it.
+   */
+  readonly releasedAt?: EpochMs;
+  /** When GitHub last listed the release unchanged: the core's deep verify, then each check. */
+  readonly checkedAt?: EpochMs;
 }
 
 /** A core ready for matching. */
@@ -461,6 +486,13 @@ export interface TrustStore {
   ensureRelease(request: EnsureReleaseRequest): Promise<EnsureReleaseOutcome>;
   onReleaseKnown(listener: (refs: readonly CoreRef[]) => void): Unsubscribe;
   onReleaseDisputed(listener: (key: ReleaseKey, reason: DisputeReason) => void): Unsubscribe;
+  /**
+   * Asks GitHub again whether a release built in this browser is still listed unchanged (the
+   * release, its asset and digest, its tag): at most once per RELEASE_CHECK_INTERVAL_MS per
+   * release, counted from the last check or the core's deep verify. Unchanged: `checkedAt` is now. Gone: the cores of the release are `withdrawn`.
+   * Changed: the release is disputed (onReleaseDisputed). True when a core's ref changed.
+   */
+  checkRelease(key: ReleaseKey): Promise<boolean>;
   listCores(): Promise<readonly CoreRef[]>;
   listJobs(): Promise<readonly DeepVerifyJobView[]>;
   pins(): Promise<LocalPins>;
@@ -1077,6 +1109,8 @@ export interface BindingView {
   readonly commit: string;
   readonly artifactSha256: Sha256Hex | null;
   readonly retroAt: EpochMs | null;
+  /** When GitHub published the release (CoreRef.releasedAt), when this browser recorded it. */
+  readonly releasedAt: EpochMs | null;
 }
 
 export interface DocSummary {
@@ -1202,6 +1236,16 @@ export interface BlockedView {
   /** DISPUTED: the pinned value this browser recorded and the one GitHub reports now. */
   readonly dispute: DisputeEvidence | null;
   /**
+   * NEW_RELEASE: the release the page waits for, when GitHub published it and when the waiting
+   * time ends (null when not recorded); the page offers "Open anyway" (UI_OPEN_RELEASE), polls,
+   * and reloads once `reload` says a load would no longer be held.
+   */
+  readonly newRelease?: {
+    readonly version: string;
+    readonly releasedAt: EpochMs | null;
+    readonly until: EpochMs | null;
+  };
+  /**
    * NEW_BUILD: the deep verify of the release the denied document named, while it runs, else one
    * that finished at or after the incident.
    */
@@ -1214,9 +1258,17 @@ export interface Engine extends ObservationSink {
   releaseKnown(refs: readonly CoreRef[]): Promise<void>;
   releaseDisputed(key: ReleaseKey, reason: DisputeReason): Promise<void>;
   originsChanged(origins: ProtectedOrigins): Promise<void>;
+  /** The settings changed (the waiting time for new releases): every live document is evaluated. */
+  settingsChanged(): Promise<void>;
   tabState(tab: number): Promise<TabStateRecord | null>;
   details(tab: number): Promise<DetailsView | null>;
   blockedView(incidentId: string): Promise<BlockedView | null>;
+  /**
+   * "Open anyway" on the blocked page of a NEW_RELEASE denial: remembers the choice for the
+   * denied document's release, so its pages are no longer held. False when the incident is not
+   * such a denial.
+   */
+  openRelease(incidentId: string): Promise<boolean>;
   acknowledgeAlert(origin: Origin): Promise<OriginAlert | null>;
   allowForTab(tab: number, allowance: AllowanceRequest): Promise<void>;
 }
@@ -1294,7 +1346,14 @@ export interface EvaluateInput {
   readonly rollback: boolean;
   /** The origin's deployment: the minimum version, the rollback rule and "Proceed once" follow it. */
   readonly deploymentKind: 'cloud' | 'self-hosted';
+  /** The bound release is within the user's waiting time for new releases (policy/newRelease.ts). */
+  readonly newRelease: NewRelease | null;
+  /** The user chose "Open anyway" for the bound release (NEW_RELEASE no longer denies it). */
+  readonly releaseOpened: boolean;
 }
+
+/** NEW_RELEASE's reasons: within the waiting time, or past it and not checked since. */
+export type NewRelease = 'recent' | 'unchecked';
 
 /** What happens to the session's document now. */
 export type DocumentAction = 'allow' | 'deny' | 'deny-with-retry';
@@ -1466,6 +1525,7 @@ export interface MessageMap {
   UI_ALLOW_FOR_TAB: {req: {tab: number; allowance: AllowanceRequest}; res: null};
   UI_GET_ONBOARDING: {req: Empty; res: OnboardingStatus};
   UI_GET_BLOCKED: {req: {incidentId: string}; res: BlockedView | null};
+  UI_OPEN_RELEASE: {req: {incidentId: string}; res: boolean};
 }
 
 export type MessageType = keyof MessageMap;
@@ -1501,6 +1561,7 @@ export const MESSAGE_SENDERS: Readonly<Record<MessageType, SenderKind>> = Object
   UI_ALLOW_FOR_TAB: 'page',
   UI_GET_ONBOARDING: 'page',
   UI_GET_BLOCKED: 'page',
+  UI_OPEN_RELEASE: 'page',
 });
 
 /** Background → extension pages broadcasts (runtime.sendMessage; no reply). */
@@ -1536,6 +1597,8 @@ export const LOCAL_KEYS = Object.freeze({
   github: 'l:v1:github',
   /** The incident log, newest first (engine/alerts.ts bounds it). */
   incidents: 'l:v1:incidents',
+  /** Releases the user chose to open within the waiting time ("<app>@<version>" → when). */
+  openedReleases: 'l:v1:openedReleases',
 });
 
 /** storage.session keys (survive event-page restarts, not browser restarts). */
@@ -1595,6 +1658,7 @@ export interface LocalStorageSchema {
   'l:v1:jobs': readonly DeepVerifyJobView[];
   'l:v1:github': unknown;
   'l:v1:incidents': readonly IncidentRecord[];
+  'l:v1:openedReleases': Readonly<Record<string, EpochMs>>;
 }
 
 /** IndexedDB database (the default quota holds cores of about 50 KB each). */

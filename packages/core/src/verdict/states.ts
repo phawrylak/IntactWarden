@@ -17,6 +17,7 @@ export type VerdictState =
   | 'UNVERIFIED_STYLE'
   | 'RECOVERING'
   | 'ROLLBACK'
+  | 'NEW_RELEASE'
   | 'NEW_BUILD'
   | 'NOT_COVERED'
   | 'VERIFIED'
@@ -36,9 +37,12 @@ export type Icon =
 /**
  * What happens in a state (the `action` of its row in LATTICE).
  * `deny-unless-tab-allowed` denies only the item (a server stylesheet allowed for the tab, a
- * payment script allowed for one page load), never the document.
+ * payment script allowed for one page load), never the document. `deny-until-opened` denies the
+ * document until the user chooses "Open anyway" for its release on the blocked page (remembered
+ * per release), and allows it from then on.
  */
-export type Action = 'deny' | 'deny-with-auto-retry' | 'deny-unless-tab-allowed' | 'allow';
+export type Action =
+  'deny' | 'deny-with-auto-retry' | 'deny-unless-tab-allowed' | 'deny-until-opened' | 'allow';
 
 export interface LatticeRow {
   readonly state: VerdictState;
@@ -130,12 +134,15 @@ export const LATTICE: readonly LatticeRow[] = Object.freeze([
     // oldest one the extension accepts for the deployment, genuine or not.
     // rollback: on the Bitwarden cloud, a build older than the newest one this
     // browser saw on the site (on a self-hosted server that is ROLLBACK).
+    // release-withdrawn: the release is no longer on GitHub (seen by the check
+    // of a new release, NEW_RELEASE).
     reasons: [
       'not-derivable',
       'selfhost-unpublished',
       'image-only-release',
       'below-minimum',
       'rollback',
+      'release-withdrawn',
     ],
     action: 'deny',
     proceed_once: true,
@@ -185,6 +192,18 @@ export const LATTICE: readonly LatticeRow[] = Object.freeze([
     icon: 'amber',
     reasons: [],
     action: 'allow',
+  }),
+  row({
+    // The user's waiting time for new releases (Settings): GitHub published the release less
+    // than that long ago (recent), or it has passed and GitHub has not been asked since whether
+    // the release is still there unchanged (unchecked). The page waits behind the blocked page
+    // until the user opens the release anyway; it stays amber after that.
+    state: 'NEW_RELEASE',
+    rank: 12,
+    colour: 'amber',
+    icon: 'amber',
+    reasons: ['recent', 'unchecked'],
+    action: 'deny-until-opened',
   }),
   row({
     state: 'NEW_BUILD',

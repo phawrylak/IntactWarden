@@ -196,7 +196,8 @@ a {
   margin: 2px 0 0;
 }
 
-input[type='text'] {
+input[type='text'],
+input[type='number'] {
   font: inherit;
   color: var(--text);
   background: var(--surface);
@@ -205,6 +206,11 @@ input[type='text'] {
   padding: 6px 8px;
   min-width: 16em;
   max-width: 100%;
+}
+
+input[type='number'] {
+  min-width: 0;
+  width: 6em;
 }
 
 table {

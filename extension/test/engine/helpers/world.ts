@@ -29,6 +29,7 @@ import {
   type RedAlertEvent,
   type ReleaseKey,
   type ReleaseState,
+  type Settings,
   type TabStateRecord,
   type TabStateSink,
   type TrustSnapshot,
@@ -355,6 +356,14 @@ export class FakeTrust implements TrustStore {
   onReleaseDisputed(_l: (key: ReleaseKey, reason: DisputeReason) => void) {
     return () => undefined;
   }
+  /** Releases checkRelease was asked about, in order. */
+  readonly checked: ReleaseKey[] = [];
+  /** What checkRelease does (a test changes the cores' refs here); returns whether a ref changed. */
+  onCheck: ((key: ReleaseKey) => boolean) | null = null;
+  async checkRelease(key: ReleaseKey): Promise<boolean> {
+    this.checked.push(key);
+    return this.onCheck?.(key) ?? false;
+  }
   async listCores() {
     return this.cores.map(c => c.ref);
   }
@@ -407,6 +416,8 @@ export interface WorldOptions {
    * settled: an event that wakes the event page arrives here (restart tests).
    */
   readonly duringStart?: (env: FakeEnv) => void;
+  /** The settings, read when the engine needs them (default DEFAULT_SETTINGS). */
+  readonly settings?: () => Settings;
 }
 
 export async function createWorld(o: WorldOptions): Promise<World> {
@@ -463,6 +474,7 @@ export async function createWorld(o: WorldOptions): Promise<World> {
     alertSink: sinks,
     alerts: new AlertBook(local, timers.clock, session),
     now: timers.clock,
+    ...(o.settings !== undefined ? {settings: o.settings} : {}),
     session,
     setTimer: timers.set,
     clearTimer: timers.clear,

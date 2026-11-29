@@ -15,6 +15,8 @@ export interface EmuAsset {
   readonly digest?: string | null;
   /** Listed size (default: the bytes' length). */
   readonly size?: number;
+  /** GitHub's `updated_at` (default: the release's `published_at`). */
+  readonly updatedAt?: string;
 }
 
 export interface EmuRelease {
@@ -27,7 +29,12 @@ export interface EmuRelease {
   readonly immutable?: boolean;
   /** The repository name in download URLs (default `repo`): a renamed repository. */
   readonly downloadRepo?: string;
+  /** GitHub's `published_at` (default EMU_PUBLISHED_AT). */
+  readonly publishedAt?: string;
 }
+
+/** The `published_at` the emulator lists by default. */
+export const EMU_PUBLISHED_AT = '2026-11-20T10:00:00Z';
 
 export interface EmuTag {
   readonly commit: string;
@@ -36,6 +43,8 @@ export interface EmuTag {
 
 export interface GitHubEmulator {
   addRelease(release: EmuRelease): void;
+  /** Deletes a release (its tag stays): GitHub answers 404 for it. */
+  removeRelease(repoId: number, tag: string): void;
   setTag(repo: string, repoId: number, tag: string, value: EmuTag): void;
   setRaw(repo: string, commit: string, path: string, bytes: Uint8Array): void;
   /** Every API request answers 403 with x-ratelimit-remaining 0 until `resetSec` (null: off). */
@@ -71,6 +80,7 @@ export function createGitHubEmulator(fake: FakeFetch): GitHubEmulator {
     draft: r.draft === true,
     prerelease: false,
     immutable: r.immutable === true,
+    published_at: r.publishedAt ?? EMU_PUBLISHED_AT,
     body: 'release notes',
     assets: r.assets.map(a => ({
       id: emuAssetId(r.repoId, r.tag, a.name),
@@ -78,6 +88,7 @@ export function createGitHubEmulator(fake: FakeFetch): GitHubEmulator {
       name: a.name,
       size: a.size ?? a.bytes.length,
       state: 'uploaded',
+      updated_at: a.updatedAt ?? r.publishedAt ?? EMU_PUBLISHED_AT,
       digest: a.digest === null ? null : `sha256:${a.digest ?? sha256(a.bytes)}`,
       browser_download_url: `https://github.com/${r.downloadRepo ?? r.repo}/releases/download/${r.tag}/${a.name}`,
     })),
@@ -178,6 +189,9 @@ export function createGitHubEmulator(fake: FakeFetch): GitHubEmulator {
       releases.set(`${r.repoId}/${r.tag}`, r);
       for (const a of r.assets)
         assetsById.set(emuAssetId(r.repoId, r.tag, a.name), {release: r, asset: a});
+    },
+    removeRelease(repoId, tag) {
+      releases.delete(`${repoId}/${tag}`);
     },
     setTag(repo, repoId, tag, value) {
       tags.set(`${repo.toLowerCase()}/${tag}`, {...value, repoId});

@@ -737,6 +737,8 @@ function ev(over: Partial<EvaluateInput> = {}, s: Partial<DocumentSessionRecord>
     permissionGranted: true,
     rollback: false,
     deploymentKind: 'self-hosted',
+    newRelease: null,
+    releaseOpened: false,
     ...over,
   });
 }
@@ -978,6 +980,53 @@ describe('evaluateSession', () => {
       'below-minimum',
       'rollback',
     ]);
+  });
+  it('a new release is amber and held until opened; a withdrawn one is denied like an unpublished build', () => {
+    const recent = ev({newRelease: 'recent'});
+    expect(recent).toMatchObject({
+      state: 'NEW_RELEASE',
+      reasons: ['recent'],
+      action: 'deny',
+      denial: {state: 'NEW_RELEASE', reasons: ['recent'], proceedOnce: false},
+      alert: null,
+      newRed: false,
+    });
+    expect(ev({newRelease: 'unchecked'})).toMatchObject({
+      reasons: ['unchecked'],
+      action: 'deny',
+    });
+    // "Open anyway": still amber, no longer held, on the cloud too.
+    for (const deploymentKind of ['cloud', 'self-hosted'] as const) {
+      expect(ev({newRelease: 'recent', releaseOpened: true, deploymentKind})).toMatchObject({
+        state: 'NEW_RELEASE',
+        action: 'allow',
+        denial: null,
+      });
+    }
+    // Opening a release lets nothing else through: a state that denies on its own still does.
+    expect(ev({newRelease: 'recent', releaseOpened: true, buildStatus: 'withdrawn'})).toMatchObject(
+      {state: 'BUILD_UNVERIFIED', action: 'deny'},
+    );
+    expect(ev({releaseOpened: true}, {binding: null, docClass: 'not-covered'})).toMatchObject({
+      action: 'deny',
+    });
+    // Not without a bound document, and never above a state that outranks it.
+    expect(ev({newRelease: 'recent'}, {binding: null, docClass: 'not-covered'}).state).toBe(
+      'NOT_COVERED',
+    );
+    expect(ev({newRelease: 'recent', rollback: true}).state).toBe('ROLLBACK');
+    // R6 does not hold it: once the time has passed and the check came, the page is green.
+    expect(ev({}, {peakState: 'NEW_RELEASE'}).state).toBe('VERIFIED');
+
+    const withdrawn = ev({buildStatus: 'withdrawn'});
+    expect(withdrawn).toMatchObject({
+      state: 'BUILD_UNVERIFIED',
+      reasons: ['release-withdrawn'],
+      action: 'deny',
+      denial: {state: 'BUILD_UNVERIFIED', proceedOnce: true},
+      alert: null,
+    });
+    expect(ev({buildStatus: 'withdrawn', deploymentKind: 'cloud'}).denial?.proceedOnce).toBe(false);
   });
   it('red states write sticky alerts and report newRed once', () => {
     const items = {

@@ -46,20 +46,21 @@ checked without an update, but fixes to IntactWarden reach you only when you ins
 | Dark shield with a keyhole | **Not protected**: IntactWarden does not protect this site, or the tab shows a [blocked page](#when-a-page-is-blocked) |
 
 A red number on the icon counts open [alerts](#alerts-and-recovery). Clicking the icon opens the
-popup: the state, the site, the release it runs and what to do, such as **Recovery checklist**. Its
-**Details** button shows where the code comes from (release, commit, release file hash), what was
-checked and what is not; the bell opens **Alerts and incidents** and the gear opens Settings. From
-the popup's details, **All files and headers** opens the Details page, which lists every file with
-its expected and observed hash, and marks the GitHub release as an immutable release when GitHub
-says its files and tag can no longer change; **Copy redacted report** copies that list without the
-part of each address after `?` or `#`.
+popup: the state, the site, the release it runs (with the date GitHub published it) and what to
+do, such as **Recovery checklist**. Its **Details** button shows where the code comes from
+(release, commit, release file hash), what was checked and what is not; the bell opens **Alerts and
+incidents** and the gear opens Settings. From the popup's details, **All files and headers** opens
+the Details page, which lists every file with its expected and observed hash, and marks the GitHub
+release as an immutable release when GitHub says its files and tag can no longer change; **Copy
+redacted report** copies that list without the part of each address after `?` or `#`.
 
 ### Amber: not proven
 
 | State | Meaning | What to do |
 |---|---|---|
 | New build | The site runs a release IntactWarden does not have yet; your browser is fetching it from GitHub | Wait; the page reloads by itself |
-| Build not verified | No GitHub release explains the build (unpublished, custom or it cannot be downloaded), or the release is too old: below the [minimum version](#minimum-versions), or on the Bitwarden cloud older than one this browser already saw there | Blocked ([blocked pages](#when-a-page-is-blocked)). On your own server, **Retry** or **Proceed once**; on the Bitwarden cloud, stop and try again later |
+| New release | Every file matches its GitHub release, but that release is younger than the [waiting time](#waiting-for-new-releases) you set, or IntactWarden has not been able to check it again since that time passed; the page waits until you choose **Open anyway** | If you can, wait before you unlock your vault |
+| Build not verified | No GitHub release explains the build (unpublished, custom or it cannot be downloaded), the release was withdrawn from GitHub ([waiting for new releases](#waiting-for-new-releases)), or the release is too old: below the [minimum version](#minimum-versions), or on the Bitwarden cloud older than one this browser already saw there | Blocked ([blocked pages](#when-a-page-is-blocked)). On your own server, **Retry** or **Proceed once**; on the Bitwarden cloud, stop and try again later |
 | Unverified page on this site | Another open page of the site runs code nobody verified, and could control this tab | Close that page and any tab it opened, then reload |
 | Third-party code | The page wants a payment script that no release contains | See [paying Bitwarden](#paying-bitwarden) |
 | Server stylesheet not accepted | A Vaultwarden server's own stylesheet does more than hide standard elements; it is replaced with an empty one | Ask the admin ([generated pages](#pages-your-server-generates)) |
@@ -76,7 +77,7 @@ part of each address after `?` or `#`.
 
 ## When a page is blocked
 
-A blocked page never ran. It shows the state, the address and the hashes, with **Go back** and
+A blocked page never ran. Most show the state, the address and the hashes, with **Go back** and
 **Retry**.
 
 - **Mismatch, Disputed, Protection lost:** no way past other than turning IntactWarden off.
@@ -93,6 +94,10 @@ A blocked page never ran. It shows the state, the address and the hashes, with *
   admin's way in.
 - **New build:** the page shows the download and reloads by itself. If that fails for 10 minutes,
   it becomes Build not verified.
+- **New release:** within the [waiting time](#waiting-for-new-releases) you set, the page says that
+  the release is new, when GitHub published it and when the page opens by itself, with **Go back**
+  and **Open anyway**. **Open anyway** opens the release in every tab and is remembered. The page
+  opens by itself once the time has passed and GitHub was asked again.
 - **Not covered:** always blocked ([generated pages](#pages-your-server-generates)).
 
 A payment script or a rejected server stylesheet is blocked on its own; the page keeps working.
@@ -137,6 +142,27 @@ address without an account: the release, the commit of its tag and the release f
 tags need a fourth, for the tag itself. The Bitwarden cloud's three configuration files come from
 `raw.githubusercontent.com`, which does not count. `vault.bitwarden.com` and `vault.bitwarden.eu`
 each need their own deep verify of a release. Stored manifests need no request.
+
+### Waiting for new releases
+
+A harmful release, published by someone who took over a vendor's release process, matches GitHub
+like any other. Such releases are often found and withdrawn within hours, so you can have
+IntactWarden hold new releases: **Settings** → **Wait before using a new release (hours)**, from 1
+to 72 (0, the default, turns it off). For that many hours after GitHub published a release, or last
+uploaded its file, its pages are **New release** (amber) and wait behind a page that says the
+release is new, when GitHub published it and when the page opens by itself. **Open anyway** there
+opens the release: in every tab, and after a restart too (IntactWarden remembers the release for 30
+days; a choice made in a private window holds in private windows only, until the last one closes).
+Its pages then work and stay New release until the time ends. Meanwhile, when such a page loads,
+IntactWarden asks GitHub again whether the release is still there unchanged, at most every 15
+minutes per release (2 or 3 API requests): a release that is gone is Build not verified, one whose
+file or tag changed is Disputed. Once the time has passed, the release turns green after one more
+check, and a waiting page opens by itself.
+
+It does not help against a harmful release nobody notices, and it relies on your computer's clock.
+On the Bitwarden cloud everyone gets a new release at once, so waiting means not using the web
+vault, or using the Bitwarden apps, for that time. A release whose manifest came with IntactWarden
+is not held.
 
 ## Paying Bitwarden
 

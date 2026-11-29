@@ -39,7 +39,7 @@ import type {
   Unsubscribe,
   VariantId,
 } from '../contracts.ts';
-import {buildIdOf, LOCAL_KEYS} from '../contracts.ts';
+import {buildIdOf, LOCAL_KEYS, RELEASE_CHECK_INTERVAL_MS} from '../contracts.ts';
 import {profileByApp} from '@intactwarden/profiles';
 import {loadBootstrap, profileAssurance, type PackageReader} from './bootstrap.ts';
 import {
@@ -105,6 +105,12 @@ const FAILURES: readonly ReleaseFailure[] = [
   'permission-missing',
 ];
 const DISPUTES: readonly DisputeReason[] = ['pin-changed', 'tag-moved', 'immutable-lost'];
+/** What a check of a known release reports when GitHub no longer lists it, or its asset. */
+const WITHDRAWN: readonly ReleaseFailure[] = [
+  'release-not-found',
+  'asset-not-found',
+  'image-only-release',
+];
 const PHASES: readonly JobPhase[] = [
   'queued',
   'resolving',
@@ -131,7 +137,9 @@ function validRef(raw: unknown): CoreRef | null {
     isSafeCount(r['size']) &&
     (r['source'] === 'bundled' || r['source'] === 'deep-verify') &&
     isSafeCount(r['addedAt']) &&
-    (r['status'] === 'current' || r['status'] === 'disputed');
+    (r['status'] === 'current' || r['status'] === 'disputed' || r['status'] === 'withdrawn') &&
+    (r['releasedAt'] === undefined || isSafeCount(r['releasedAt'])) &&
+    (r['checkedAt'] === undefined || isSafeCount(r['checkedAt']));
   if (!ok) return null;
   return {
     buildId: r['buildId'] as string,
@@ -144,6 +152,8 @@ function validRef(raw: unknown): CoreRef | null {
     source: r['source'] as CoreRef['source'],
     addedAt: r['addedAt'] as number,
     status: r['status'] as CoreRef['status'],
+    ...(r['releasedAt'] === undefined ? {} : {releasedAt: r['releasedAt'] as number}),
+    ...(r['checkedAt'] === undefined ? {} : {checkedAt: r['checkedAt'] as number}),
   };
 }
 
@@ -402,7 +412,8 @@ export function createLocalTrustStore(deps: StoreDeps): LocalTrustStore {
         dirty = true;
         continue;
       }
-      refs.set(id, {...ref, status: 'current'});
+      // A withdrawn release stays so until a check finds it again; a dispute comes from its state.
+      refs.set(id, {...ref, status: ref.status === 'withdrawn' ? 'withdrawn' : 'current'});
     }
     for (const [id, raw] of Object.entries(persistedStates)) {
       const st = validState(raw);
@@ -596,6 +607,7 @@ export function createLocalTrustStore(deps: StoreDeps): LocalTrustStore {
     view: DeepVerifyJobView,
     plan: AssetPlan,
     result: Awaited<ReturnType<JobHost['run']>>,
+    releasedAt: number | null,
   ): Promise<JobOutcome> {
     if (!result.ok) {
       return failJob(view, plan, {
@@ -654,6 +666,8 @@ export function createLocalTrustStore(deps: StoreDeps): LocalTrustStore {
       source: 'deep-verify',
       addedAt: deps.now(),
       status: 'current',
+      ...(releasedAt === null ? {} : {releasedAt}),
+      checkedAt: deps.now(),
     });
     setState(plan, null);
     attempts.delete(buildId);
@@ -768,7 +782,7 @@ export function createLocalTrustStore(deps: StoreDeps): LocalTrustStore {
           });
         }
         const result = await deps.jobHost.run({...resolved.spec, jobId}, onProgress);
-        return await finishJob(viewRef.current, plan, result);
+        return await finishJob(viewRef.current, plan, result, resolved.releasedAt);
       } catch (e) {
         log('trust.job.crashed', {error: errorName(e)});
         return failJob(viewRef.current, plan, {
@@ -783,6 +797,69 @@ export function createLocalTrustStore(deps: StoreDeps): LocalTrustStore {
     queue = promise.catch(() => undefined);
     inflight.set(id, promise);
     return promise;
+  }
+
+  // ----- checks of new releases
+
+  /**
+   * When each release (app@version) was last asked about in this instance. With the core's
+   * checkedAt (its deep verify, or the last check that found it unchanged) it spaces the checks
+   * RELEASE_CHECK_INTERVAL_MS apart.
+   */
+  const lastChecks = new Map<string, number>();
+
+  /** Applies `patch` to the cores this browser built from the release of `plan` (every variant). */
+  function updateRelease(plan: AssetPlan, patch: (ref: CoreRef) => CoreRef): void {
+    for (const variant of Object.keys(profileByApp(plan.app)?.variants ?? {}) as VariantId[]) {
+      const id = buildIdOf({app: plan.app, variant, version: plan.version});
+      const ref = refs.get(id);
+      if (ref !== undefined && ref.source === 'deep-verify' && ref.status !== 'disputed')
+        refs.set(id, patch(ref));
+    }
+  }
+
+  async function checkRelease(key: ReleaseKey): Promise<boolean> {
+    await readyPromise;
+    if (initFailed || !isReleaseKey(key)) return false;
+    const ref = refs.get(buildIdOf(key));
+    if (ref === undefined || ref.source !== 'deep-verify' || ref.status === 'disputed')
+      return false;
+    const release = `${key.app}@${key.version}`;
+    const at = deps.now();
+    const last = Math.max(lastChecks.get(release) ?? -Infinity, ref.checkedAt ?? -Infinity);
+    if (at - last < RELEASE_CHECK_INTERVAL_MS) return false;
+    lastChecks.set(release, at);
+    try {
+      if (deps.github.backoffUntil() !== null || !(await deps.hasGitHubPermission())) return false;
+      const plan = deps.builder.plan(key.app, key.variant, key.version);
+      await pins.reload();
+      const r = await resolveRelease(plan, {github: deps.github, pins});
+      if (r.ok) {
+        if (r.observed !== null) await pins.recordAsset(r.observed);
+        const checkedAt = deps.now();
+        const releasedAt = r.releasedAt;
+        updateRelease(plan, x => ({
+          ...x,
+          status: 'current',
+          checkedAt,
+          ...(releasedAt === null ? {} : {releasedAt}),
+        }));
+      } else if (r.failure === 'disputed' && r.dispute !== undefined) {
+        await markDisputed(plan, r.dispute, r.evidence);
+        return true;
+      } else if (WITHDRAWN.includes(r.failure)) {
+        updateRelease(plan, x => ({...x, status: 'withdrawn'}));
+        log('trust.release.withdrawn', {failure: r.failure});
+      } else {
+        // GitHub could not be asked (network, rate limit): the next page load tries again.
+        return false;
+      }
+      await persistReleases();
+      return true;
+    } catch (e) {
+      log('trust.release.check-failed', {error: errorName(e)});
+      return false;
+    }
   }
 
   // ----- the public API
@@ -871,6 +948,7 @@ export function createLocalTrustStore(deps: StoreDeps): LocalTrustStore {
       disputedListeners.add(listener);
       return () => disputedListeners.delete(listener);
     },
+    checkRelease,
     async listCores() {
       await readyPromise;
       return [...refs.values()];

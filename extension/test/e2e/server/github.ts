@@ -109,6 +109,9 @@ export async function startGitHubMirror(): Promise<GitHubMirror> {
     repo: vw.lock.release.repo,
     tag: vw.lock.release.tag,
     immutable: vw.lock.release.immutable,
+    // Published an hour before the mirror starts: a new release, for the waiting time for new
+    // releases (vw-new-release). With the default setting (off) the time changes nothing.
+    publishedAt: new Date(Date.now() - 60 * 60 * 1000).toISOString().replace(/\.\d+Z$/, 'Z'),
     assets: [
       {name: vw.lock.release.asset, bytes: vw.tarball},
       // The release lists sha256sums.txt next to the tarball; here it names another digest for

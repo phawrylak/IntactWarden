@@ -9,7 +9,14 @@
 import {describe, expect, it, vi} from 'vitest';
 import {sha256Hex} from '@intactwarden/core/hash/sha256.ts';
 import {createFirefoxBackend, isOwnRequest} from '../../src/backends/firefox/index.ts';
-import {r4Ms, SESSION_LIMITS, type ProtectedOrigin} from '../../src/contracts.ts';
+import {
+  DEFAULT_SETTINGS,
+  r4Ms,
+  SESSION_LIMITS,
+  type CoreRef,
+  type LoadedCore,
+  type ProtectedOrigin,
+} from '../../src/contracts.ts';
 import {popupView} from '../../src/ui/popup/model.ts';
 import type {BlockingResponse, WebRequestDetails} from '../../src/platform/webext.ts';
 import {
@@ -22,6 +29,7 @@ import {
 import {
   bytes,
   createWorld,
+  FakeTrust,
   VW_ORIGIN,
   vwCore,
   vwOrigin,
@@ -46,7 +54,12 @@ const OWN_PAGE = 'moz-extension://test-extension-id/ui/blocked.html';
 async function navigate(
   w: World,
   html: Uint8Array,
-  opts: {tab?: number; headers?: {name: string; value: string}[]; originUrl?: string} = {},
+  opts: {
+    tab?: number;
+    headers?: {name: string; value: string}[];
+    originUrl?: string;
+    incognito?: boolean;
+  } = {},
 ): Promise<{
   filter: FakeStreamFilter;
   req: string;
@@ -59,6 +72,7 @@ async function navigate(
     type: 'main_frame',
     tabId: tab,
     ...(opts.originUrl !== undefined ? {originUrl: opts.originUrl} : {}),
+    ...(opts.incognito === true ? {incognito: true} : {}),
   });
   await w.env.webRequest.onBeforeRequest.fire(d);
   const filter = w.env.filters.get(req)!;
@@ -1384,6 +1398,208 @@ describe("Firefox's in-memory caches are dropped", () => {
     } finally {
       warn.mockRestore();
     }
+  });
+});
+
+/**
+ * The user's waiting time for new releases (Settings): a page of a release GitHub published less
+ * than that long ago is NEW_RELEASE (amber) and waits behind its blocked page, with no incident,
+ * and the release is checked on GitHub again. "Open anyway" there is remembered per release (in a
+ * private window, in memory and for private windows only); the blocked page reloads once a load
+ * would no longer be held. Once the time has passed and a check confirmed the release, the page is
+ * green; a release found withdrawn is Build not verified.
+ */
+describe('the waiting time for new releases', () => {
+  const HOUR = 60 * 60 * 1000;
+  const KEY = {app: 'vaultwarden-web', variant: 'release', version: '2026.10.1'};
+  const OPENED = 'l:v1:openedReleases';
+  const built = (over: Partial<CoreRef>): LoadedCore => {
+    const c = core1();
+    return {...c, ref: {...c.ref, source: 'deep-verify', ...over}};
+  };
+
+  async function world(
+    trust: FakeTrust,
+    timers: FakeTimers,
+    hours: () => number,
+    local = new FakeArea(),
+  ): Promise<World> {
+    return createWorld({
+      trust,
+      timers,
+      local,
+      settings: () => ({...DEFAULT_SETTINGS, releaseWaitHours: hours()}),
+    });
+  }
+
+  /** Loads the vault in `tab`: what reached the page, and the incident its blocked page shows. */
+  async function load(
+    w: World,
+    tab = 1,
+    incognito = false,
+  ): Promise<{output: Uint8Array; incident: string | null}> {
+    const before = w.env.tabsUpdated.length;
+    const doc = await navigate(w, INDEX, {tab, incognito});
+    await w.settle();
+    const shown = w.env.tabsUpdated.slice(before).find(u => u.tab === tab);
+    const incident =
+      shown === undefined ? null : decodeURIComponent(shown.url.slice(shown.url.indexOf('#') + 1));
+    return {output: doc.filter.output, incident};
+  }
+
+  it('a page of a release younger than it waits behind its blocked page, and the release is checked', async () => {
+    const timers = new FakeTimers();
+    const now = timers.clock();
+    const trust = new FakeTrust([built({releasedAt: now - HOUR, checkedAt: now - HOUR})]);
+    const w = await world(trust, timers, () => 24);
+    const {output, incident} = await load(w);
+    expect(output).toHaveLength(0);
+    expect(incident).toMatch(/^[0-9a-f]{16}$/);
+    expect(await w.tab(1)).toMatchObject({state: 'NEW_RELEASE', reasons: ['recent']});
+    expect(trust.checked).toContainEqual(KEY);
+    expect(await w.engine.blockedView(incident!)).toMatchObject({
+      state: 'NEW_RELEASE',
+      reasons: ['recent'],
+      canProceedOnce: false,
+      retry: false,
+      newRelease: {version: '2026.10.1', releasedAt: now - HOUR, until: now + 23 * HOUR},
+    });
+    expect((await w.engine.blockedView(incident!))?.reload).toBeUndefined();
+    // Held, not attacked: no incident is listed and no alert raised.
+    expect(await w.engine.listIncidents(10)).toEqual([]);
+    expect(await w.engine.listAlerts()).toEqual([]);
+  });
+
+  it('off (0 hours): VERIFIED, and GitHub is not asked', async () => {
+    const timers = new FakeTimers();
+    const now = timers.clock();
+    const trust = new FakeTrust([built({releasedAt: now - HOUR, checkedAt: now - HOUR})]);
+    const w = await world(trust, timers, () => 0);
+    expect((await load(w)).output).toEqual(INDEX);
+    await script(w, MAIN);
+    expect((await w.tab(1))?.state).toBe('VERIFIED');
+    expect(trust.checked).toEqual([]);
+  });
+
+  it('"Open anyway" lets every tab load the release, amber, and is remembered after a restart', async () => {
+    const timers = new FakeTimers();
+    const now = timers.clock();
+    const trust = new FakeTrust([built({releasedAt: now - HOUR, checkedAt: now - HOUR})]);
+    const local = new FakeArea();
+    const w = await world(trust, timers, () => 24, local);
+    const first = await load(w);
+    const second = await load(w, 2);
+    expect(second.output).toHaveLength(0);
+    expect(await w.engine.openRelease(first.incident!)).toBe(true);
+    expect(local.data.get(OPENED)).toEqual({'vaultwarden-web@2026.10.1': now});
+    // Both blocked pages now reload; the loads are let through and stay amber.
+    expect(await w.engine.blockedView(first.incident!)).toMatchObject({reload: true});
+    expect(await w.engine.blockedView(second.incident!)).toMatchObject({reload: true});
+    expect((await load(w)).output).toEqual(INDEX);
+    await script(w, MAIN);
+    expect(await w.tab(1)).toMatchObject({state: 'NEW_RELEASE', reasons: ['recent']});
+    expect((await load(w, 2)).output).toEqual(INDEX);
+
+    const w2 = await world(trust, timers, () => 24, local);
+    expect((await load(w2, 3)).output).toEqual(INDEX);
+  });
+
+  it('"Open anyway" in a private window stays in memory and holds in private windows only', async () => {
+    const timers = new FakeTimers();
+    const now = timers.clock();
+    const trust = new FakeTrust([built({releasedAt: now - HOUR, checkedAt: now - HOUR})]);
+    const local = new FakeArea();
+    const w = await world(trust, timers, () => 24, local);
+    const priv = await load(w, 5, true);
+    expect(priv.output).toHaveLength(0);
+    expect(await w.engine.openRelease(priv.incident!)).toBe(true);
+    expect(local.data.has(OPENED)).toBe(false);
+    expect((await load(w, 5, true)).output).toEqual(INDEX);
+    expect((await load(w, 1)).output).toHaveLength(0);
+  });
+
+  it('"Open anyway" refuses an incident that is not a new release', async () => {
+    const timers = new FakeTimers();
+    const trust = new FakeTrust([built({})]);
+    const w = await world(trust, timers, () => 24);
+    expect(await w.engine.openRelease('0123456789abcdef')).toBe(false);
+  });
+
+  it('the blocked page reloads once the waiting time is turned off', async () => {
+    const timers = new FakeTimers();
+    const now = timers.clock();
+    const trust = new FakeTrust([built({releasedAt: now - HOUR, checkedAt: now - HOUR})]);
+    let hours = 24;
+    const w = await world(trust, timers, () => hours);
+    const {incident} = await load(w);
+    hours = 0;
+    expect(await w.engine.blockedView(incident!)).toMatchObject({reload: true});
+    expect((await load(w)).output).toEqual(INDEX);
+  });
+
+  it('once the time has passed, the blocked page asks GitHub again and reloads after the check', async () => {
+    const timers = new FakeTimers();
+    const released = timers.clock() - HOUR;
+    const trust = new FakeTrust([built({releasedAt: released, checkedAt: released})]);
+    const w = await world(trust, timers, () => 6);
+    const {incident} = await load(w);
+    timers.now = released + 6 * HOUR;
+    trust.onCheck = () => {
+      trust.onCheck = null;
+      trust.cores = [built({releasedAt: released, checkedAt: timers.clock()})];
+      return true;
+    };
+    const checked = trust.checked.length;
+    expect(await w.engine.blockedView(incident!)).toMatchObject({reasons: ['unchecked']});
+    await w.settle();
+    expect(trust.checked.length).toBe(checked + 1);
+    expect(await w.engine.blockedView(incident!)).toMatchObject({reload: true});
+    expect((await load(w)).output).toEqual(INDEX);
+    await script(w, MAIN);
+    expect((await w.tab(1))?.state).toBe('VERIFIED');
+  });
+
+  it('an opened page turns VERIFIED without a reload once the time has passed and a check confirmed the release', async () => {
+    const timers = new FakeTimers();
+    const released = timers.clock() - HOUR;
+    const trust = new FakeTrust([built({releasedAt: released, checkedAt: released})]);
+    const w = await world(trust, timers, () => 6);
+    await w.engine.openRelease((await load(w)).incident!);
+    expect((await load(w)).output).toEqual(INDEX);
+    await script(w, MAIN);
+    expect((await w.tab(1))?.state).toBe('NEW_RELEASE');
+    timers.now = released + 6 * HOUR;
+    trust.onCheck = () => {
+      trust.onCheck = null;
+      trust.cores = [built({releasedAt: released, checkedAt: timers.clock()})];
+      return true;
+    };
+    await w.engine.settingsChanged();
+    await w.settle();
+    expect((await w.tab(1))?.state).toBe('VERIFIED');
+  });
+
+  it('a release the check finds withdrawn is Build not verified', async () => {
+    const timers = new FakeTimers();
+    const now = timers.clock();
+    const trust = new FakeTrust([built({releasedAt: now - HOUR, checkedAt: now - HOUR})]);
+    // The store asks GitHub at most every 15 minutes: one check here changes the ref.
+    trust.onCheck = () => {
+      trust.onCheck = null;
+      trust.cores = [built({releasedAt: now - HOUR, checkedAt: now - HOUR, status: 'withdrawn'})];
+      return true;
+    };
+    const w = await world(trust, timers, () => 24);
+    const {incident} = await load(w);
+    await w.settle();
+    // Its blocked page reloads, and the load is denied as Build not verified.
+    expect(await w.engine.blockedView(incident!)).toMatchObject({reload: true});
+    const again = await load(w);
+    expect(again.output).toHaveLength(0);
+    expect(await w.tab(1)).toMatchObject({
+      state: 'BUILD_UNVERIFIED',
+      reasons: ['release-withdrawn'],
+    });
   });
 });
 

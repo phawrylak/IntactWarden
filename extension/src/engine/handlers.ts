@@ -98,6 +98,10 @@ export function registerEngineHandlers(router: Router, engine: EngineRuntime): v
     if (!str(p?.incidentId, 64)) throw new MessageError('bad-message');
     return engine.blockedView(p.incidentId);
   });
+  router.handle('UI_OPEN_RELEASE', async p => {
+    if (!str(p?.incidentId, 64)) throw new MessageError('bad-message');
+    return engine.openRelease(p.incidentId);
+  });
   router.handle('UI_ACK_ALERT', async p => {
     if (!str(p?.origin, 512)) throw new MessageError('bad-message');
     return engine.acknowledgeAlert(p.origin);

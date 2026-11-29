@@ -287,6 +287,7 @@ export function topDoc(partial: Partial<DocSummary> = {}): DocSummary {
       commit: '0123456789abcdef0123456789abcdef01234567',
       artifactSha256: 'a'.repeat(64),
       retroAt: null,
+      releasedAt: null,
     },
     serverStyle: null,
     coResident: null,

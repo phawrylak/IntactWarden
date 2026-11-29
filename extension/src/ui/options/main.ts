@@ -7,6 +7,7 @@
 
 import {
   GITHUB_PERMISSION_PATTERNS,
+  RELEASE_WAIT_MAX_HOURS,
   type InstanceView,
   type OnboardingStatus,
   type Settings,
@@ -20,6 +21,9 @@ import {uiWarn} from '../shared/log.ts';
 import {renderPageError, startPage, type PageContext} from '../shared/page.ts';
 import {instanceRow, refusalText, trustModel} from './model.ts';
 import {checkInstanceInput, type InputCheck} from './originCheck.ts';
+
+/** The id of the waiting-time field (Settings.releaseWaitHours). */
+const RELEASE_WAIT_ID = 'release-wait-hours';
 
 interface AddFlow {
   check: Extract<InputCheck, {ok: true}> | null;
@@ -135,8 +139,8 @@ class OptionsPage {
 
   private renderAlerts(): void {
     const s = this.settings;
-    // The checkbox is replaced: keep keyboard focus on it.
-    const focused = document.activeElement?.id === 'notifications';
+    // The fields are replaced: keep keyboard focus on the one that had it.
+    const focused = document.activeElement?.id;
     mount(
       this.alertsBox,
       checkbox(
@@ -148,8 +152,50 @@ class OptionsPage {
           hint: t('options_notifications_hint'),
         },
       ),
+      this.releaseWaitField(s.releaseWaitHours),
     );
-    if (focused) document.getElementById('notifications')?.focus();
+    if (focused === 'notifications' || focused === RELEASE_WAIT_ID)
+      document.getElementById(focused)?.focus();
+  }
+
+  /** The waiting time for new releases: a whole number of hours, 0 (off) to the maximum. */
+  private releaseWaitField(hours: number): HTMLElement {
+    const max = String(RELEASE_WAIT_MAX_HOURS);
+    const input = el('input', {
+      id: RELEASE_WAIT_ID,
+      attrs: {
+        type: 'number',
+        min: '0',
+        max,
+        inputmode: 'numeric',
+        value: String(hours),
+        'aria-describedby': `${RELEASE_WAIT_ID}-hint`,
+      },
+      on: {
+        change: e => {
+          const field = e.target as HTMLInputElement;
+          const value = field.value.trim();
+          const n = Number(value);
+          if (!/^\d+$/.test(value) || n > RELEASE_WAIT_MAX_HOURS) {
+            this.say('options_release_wait_invalid', [max]);
+            field.value = String(this.settings.releaseWaitHours);
+            return;
+          }
+          void this.patch({releaseWaitHours: n});
+        },
+      },
+    });
+    return el(
+      'div',
+      {class: 'field'},
+      el('label', {attrs: {for: RELEASE_WAIT_ID}}, t('options_release_wait')),
+      input,
+      el(
+        'p',
+        {class: 'hint', id: `${RELEASE_WAIT_ID}-hint`},
+        t('options_release_wait_hint', [max]),
+      ),
+    );
   }
 
   // -------------------------------------------------------------------------

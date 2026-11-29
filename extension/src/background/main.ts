@@ -66,6 +66,7 @@ export async function main(): Promise<void> {
     alertSink: createAlertSink(ext, () => settings.get()),
     alerts,
     now,
+    settings: () => settings.get(),
   });
   holder.engine = engine;
   registerSettingsHandlers(router, settings);
@@ -77,6 +78,7 @@ export async function main(): Promise<void> {
   const started = backend.start(engine);
   trust.onReleaseKnown(refs => void engine.releaseKnown(refs));
   trust.onReleaseDisputed((key, reason) => void engine.releaseDisputed(key, reason));
+  settings.onChange(() => void engine.settingsChanged());
   registry.onChange(o => {
     backend.originsChanged(o);
     void engine.originsChanged(o);

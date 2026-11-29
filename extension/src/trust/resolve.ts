@@ -35,6 +35,11 @@ export type ResolveOutcome =
       readonly spec: Omit<ReleaseJobSpec, 'jobId'>;
       /** The release asset to pin (TOFU) when no pin exists yet; null when it is pinned already. */
       readonly observed: ObservedAsset | null;
+      /**
+       * When GitHub published the release or last uploaded the asset, whichever is later (null
+       * when GitHub lists neither): what the waiting time for new releases counts from.
+       */
+      readonly releasedAt: number | null;
     }
   | ResolveFailure;
 
@@ -119,5 +124,7 @@ export async function resolveRelease(plan: AssetPlan, deps: ResolveDeps): Promis
       return pin === null ? {path} : {path, sha256: pin.sha256};
     }),
   };
-  return {ok: true, spec, observed: check.k === 'new' ? observed : null};
+  const times = [rel.publishedAt, asset.updatedAt].filter((t): t is number => t !== null);
+  const releasedAt = times.length === 0 ? null : Math.max(...times);
+  return {ok: true, spec, observed: check.k === 'new' ? observed : null, releasedAt};
 }
