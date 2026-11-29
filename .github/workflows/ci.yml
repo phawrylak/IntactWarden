@@ -106,8 +106,8 @@ jobs:
 
   # Firefox end-to-end suite (extension/test/e2e/README.md): the test
   # packages and the shipping package in a real Firefox driven by geckodriver, on the pinned latest
-  # release and on the manifest's minimum ESR (strict_min_version 153.0).
-  # Browsers come from tools/e2e/browsers.ts: both Firefox versions and geckodriver are
+  # release, on the manifest's minimum ESR (strict_min_version 153.0) and on the newest beta.
+  # Browsers come from tools/e2e/browsers.ts: every Firefox version and geckodriver are
   # pinned by sha256 in extension/test/e2e/browsers.lock.json, which must list every
   # version of the matrix. A browser that cannot be obtained fails the job.
   e2e:
@@ -118,7 +118,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        firefox: ['160.0', '153.7.0esr']
+        firefox: ['160.0', '153.7.0esr', '162.0b3']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -138,6 +138,39 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: e2e-${{ matrix.firefox }}
+          path: .cache/e2e
+          include-hidden-files: true
+          retention-days: 7
+          if-no-files-found: ignore
+
+  # The same suite on the latest release with Firefox's navigation script cache on (the default in
+  # Nightly; bug 2024970 plans it for release), which keeps scripts in memory from one document to
+  # the next: they come back without any webRequest event unless IntactWarden drops the caches.
+  e2e-navcache:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Install dependencies (no lifecycle scripts)
+        run: npm ci --ignore-scripts
+      - name: End-to-end suite
+        env:
+          INTACTWARDEN_E2E_FIREFOX_VERSION: '160.0'
+          INTACTWARDEN_E2E_PREFS: '{"dom.script_loader.experimental.navigation_cache": true}'
+        run: npm run test:e2e
+      - name: Keep the scenario logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-160.0-navcache
           path: .cache/e2e
           include-hidden-files: true
           retention-days: 7

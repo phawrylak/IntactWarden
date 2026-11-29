@@ -67,6 +67,8 @@ export interface RealFirefoxOptions {
    * extension's console calls); one file per install, named by `logName`. Default: discarded.
    */
   readonly logDir?: string;
+  /** Preferences for every profile, over e2ePrefs; a scenario's own prefs win. */
+  readonly prefs?: Readonly<Record<string, string | number | boolean>>;
 }
 
 /** Profile preferences of the e2e browser. */
@@ -360,9 +362,8 @@ export class RealFirefox implements E2EDriver {
   ): Promise<void> {
     const options = new firefox.Options().setBinary(this.#options.firefoxBin);
     if (this.#options.headless !== false) options.addArguments('-headless');
-    for (const [k, v] of Object.entries({...e2ePrefs(this.#options.proxyPort), ...prefs})) {
-      options.setPreference(k, v);
-    }
+    const all = {...e2ePrefs(this.#options.proxyPort), ...this.#options.prefs, ...prefs};
+    for (const [k, v] of Object.entries(all)) options.setPreference(k, v);
     options.setAcceptInsecureCerts(true);
     // Marionette refuses every command in a privileged browsing context (extension pages are
     // one) unless system access is allowed; the control tab is an extension page.

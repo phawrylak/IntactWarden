@@ -35,7 +35,8 @@ Nothing CI produces reaches the extension at runtime.
 
 - `ci.yml` (pushes and pull requests to `main`): lint, typecheck, unit tests and link check on Node
   22 and 24; two builds that must be byte-identical; the corpus tests; the end-to-end suite in each
-  pinned Firefox.
+  pinned Firefox (the latest release, the minimum ESR and the newest beta), and once more in the
+  latest release with the navigation script cache that Nightly turns on.
 - `release-extension.yml` (a `v*` tag): requires an annotated tag on `main`, equal to the package
   version, signed by the release key (`RELEASE_KEY_FPR`). It builds twice and compares, adds the
   source tarball and `SHA256SUMS`, attests both with GitHub build provenance and drafts the release.

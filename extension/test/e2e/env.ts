@@ -23,6 +23,28 @@ export const PACKAGES: Readonly<Record<PackageKind, string>> = Object.freeze({
   release: process.env['INTACTWARDEN_E2E_PKG_RELEASE'] ?? join(DIST_TEST, 'release', 'firefox'),
 });
 
+/**
+ * INTACTWARDEN_E2E_PREFS: a JSON object of Firefox preferences for every scenario's profile (a
+ * scenario's own prefs win), e.g. `{"dom.script_loader.experimental.navigation_cache":true}`.
+ */
+export const E2E_PREFS: Readonly<Record<string, string | number | boolean>> = parsePrefs(
+  process.env['INTACTWARDEN_E2E_PREFS'] ?? '',
+);
+
+function parsePrefs(json: string): Record<string, string | number | boolean> {
+  if (json.trim() === '') return {};
+  const raw = JSON.parse(json) as unknown;
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('INTACTWARDEN_E2E_PREFS: not a JSON object');
+  }
+  for (const [k, v] of Object.entries(raw)) {
+    if (!['string', 'number', 'boolean'].includes(typeof v)) {
+      throw new Error(`INTACTWARDEN_E2E_PREFS: ${k} is not a string, number or boolean`);
+    }
+  }
+  return raw as Record<string, string | number | boolean>;
+}
+
 /** The browser binaries (set by run.ts after tools/e2e/browsers.ts verified them). */
 export const FIREFOX_BIN = process.env['INTACTWARDEN_E2E_FIREFOX_BIN'] ?? '';
 export const GECKODRIVER_BIN = process.env['INTACTWARDEN_E2E_GECKODRIVER'] ?? '';
