@@ -1,0 +1,1 @@
+Blokuje kod sejfów Bitwarden i Vaultwarden, który nie zgadza się z wydaniem producenta na GitHubie. Przeglądarka sprawdza każdą stronę i skrypt, zanim się uruchomią.

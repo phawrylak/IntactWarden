@@ -27,6 +27,7 @@
     "verify-store-package": "node tools/verify-store-package.ts",
     "recompute": "node tools/recompute.ts",
     "publish:amo": "node tools/publish-amo.ts",
+    "amo:listing": "node tools/amo-listing.ts",
     "check": "npm run lint && npm run typecheck && npm test && npm run check-links"
   },
   "devDependencies": {
