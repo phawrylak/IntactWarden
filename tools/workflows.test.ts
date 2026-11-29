@@ -40,7 +40,29 @@ const TRIGGERS: Record<string, unknown> = {
 const PERMISSIONS: Record<string, unknown> = {
   'release-extension.yml/attest': {contents: 'read', 'id-token': 'write', attestations: 'write'},
   'release-extension.yml/publish': {contents: 'write'},
+  'release-extension.yml/amo': {contents: 'read', attestations: 'read'},
 };
+
+/** The only job with a deployment environment, whose secrets only it can read. */
+const ENVIRONMENTS: Record<string, string> = {'release-extension.yml/amo': 'amo'};
+
+/**
+ * The only secrets any workflow reads: the AMO API key, in the environment of the step of the
+ * release's amo job that submits the published release (each exactly once).
+ */
+const AMO_SUBMIT = {
+  name: 'Submit the published release to AMO',
+  env: {
+    GH_TOKEN: '${{ github.token }}',
+    WEB_EXT_API_KEY: '${{ secrets.AMO_API_KEY }}',
+    WEB_EXT_API_SECRET: '${{ secrets.AMO_API_SECRET }}',
+  },
+  run: 'npm run publish:amo -- "$GITHUB_REF_NAME"',
+};
+
+/** The key's import, as in the build job's tag step. */
+const KEY_IMPORT =
+  'curl -fsS "https://keys.openpgp.org/vks/v1/by-fingerprint/$RELEASE_KEY_FPR" |\n  gpg --batch --import\n';
 
 /**
  * The conditions of the release's tag step. Each one stands in `if <condition>; then`, followed by
@@ -62,9 +84,9 @@ const TAG_REFUSALS: readonly string[] = [
 /** `text` as a regular-expression source that matches it literally. */
 const literal = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** The release: a signed tag on main, then provenance, then the published release. */
+/** The release: a signed tag on main, provenance, the published release, then AMO. */
 function checkRelease(jobs: Record<string, Job>): void {
-  expect(Object.keys(jobs), 'release jobs').toEqual(['build', 'attest', 'publish']);
+  expect(Object.keys(jobs), 'release jobs').toEqual(['build', 'attest', 'publish', 'amo']);
   expect(jobs['build']!['if'], 'release: repository guard').toBe(
     "github.repository == 'phawrylak/IntactWarden'",
   );
@@ -75,9 +97,7 @@ function checkRelease(jobs: Record<string, Job>): void {
     );
   }
   expect(tag?.run, 'release: tag on main').toContain('repos/$REPO/compare/$main_sha...$commit');
-  expect(tag?.run, 'release: the key is the pinned one').toContain(
-    'curl -fsS "https://keys.openpgp.org/vks/v1/by-fingerprint/$RELEASE_KEY_FPR" |\n  gpg --batch --import\n',
-  );
+  expect(tag?.run, 'release: the key is the pinned one').toContain(KEY_IMPORT);
   const provenance = jobs['attest']!.steps.find(s =>
     s.uses?.startsWith('actions/attest-build-provenance@'),
   );
@@ -120,6 +140,15 @@ function checkRelease(jobs: Record<string, Job>): void {
   expect(publish, 'release: only an existing tag').toMatch(/^\s*--verify-tag \\$/m);
   expect(jobs['attest']!['needs'], 'release: attest after build').toBe('build');
   expect(jobs['publish']!['needs'], 'release: publish after attest').toEqual(['build', 'attest']);
+  // AMO gets the published release, checked again by publish-amo; only its last step has the key.
+  const amo = jobs['amo']!;
+  expect(amo['needs'], 'release: AMO after the GitHub release').toBe('publish');
+  expect(amo.steps.at(-1), 'release: the AMO submission').toEqual(AMO_SUBMIT);
+  const amoRuns = amo.steps.map(s => s.run ?? '');
+  expect(amoRuns, 'release: AMO, the pinned release key').toContain(KEY_IMPORT);
+  expect(amoRuns.indexOf(KEY_IMPORT), 'release: AMO, the key before the submission').toBeLessThan(
+    amoRuns.length - 1,
+  );
 }
 
 /** Throws on the first broken rule. */
@@ -128,8 +157,15 @@ function check(file: string, source: string): void {
   const workflow = parse(source, {merge: false});
   expect(workflow.permissions, `${file}: top-level permissions`).toEqual({});
   expect(workflow.on, `${file}: triggers`).toEqual(TRIGGERS[file]);
-  // No secret is referenced at all: the token is `github.token`.
-  expect(source, `${file}: secrets`).not.toMatch(/\bsecrets\b/i);
+  // No secret is referenced but the AMO API key of the release's amo job (checked there); the
+  // token is `github.token`.
+  let rest = source;
+  if (file === 'release-extension.yml') {
+    for (const [name, value] of Object.entries(AMO_SUBMIT.env).slice(1)) {
+      rest = rest.replace(`\n          ${name}: ${value}\n`, '\n');
+    }
+  }
+  expect(rest, `${file}: secrets`).not.toMatch(/\bsecrets\b/i);
   // No npm configuration through the environment (npm_config_ignore_scripts=false and the like).
   expect(source, `${file}: npm_config`).not.toMatch(/npm_config_/i);
   if (file !== 'ci.yml') {
@@ -156,9 +192,10 @@ function check(file: string, source: string): void {
       Number.isInteger(timeout) && (timeout as number) >= 1 && (timeout as number) <= 360,
       `${key}: timeout-minutes is a whole number from 1 to 360`,
     ).toBe(true);
-    for (const keyword of ['uses', 'container', 'services', 'secrets', 'environment']) {
+    for (const keyword of ['uses', 'container', 'services', 'secrets']) {
       expect(job[keyword], `${key}: ${keyword}`).toBeUndefined();
     }
+    expect(job['environment'], `${key}: environment`).toBe(ENVIRONMENTS[key]);
     job.steps.forEach((step, index) => {
       const where = `${key}:steps[${index}]`;
       if (step.uses !== undefined) {
@@ -268,6 +305,26 @@ describe('the workflows', () => {
     ['release-extension.yml', '            --verify-tag \\\n', ''],
     ['release-extension.yml', '    needs: [build, attest]\n', '    needs: build\n'],
     ['release-extension.yml', '-firefox.zip\n            ${{', '-other.zip\n            ${{'],
+    ['release-extension.yml', '    environment: amo\n', ''],
+    ['release-extension.yml', '    environment: amo\n', '    environment: production\n'],
+    ['release-extension.yml', '    needs: publish\n', '    needs: build\n'],
+    [
+      'release-extension.yml',
+      '      contents: read\n      attestations: read\n',
+      '      contents: write\n      attestations: read\n',
+    ],
+    ['release-extension.yml', 'secrets.AMO_API_SECRET', 'secrets.OTHER_SECRET'],
+    ['release-extension.yml', 'run: npm run publish:amo -- "$GITHUB_REF_NAME"', 'run: env'],
+    [
+      'release-extension.yml',
+      'run: npm ci --ignore-scripts\n      - name: Import the release key\n',
+      'run: npm ci --ignore-scripts\n        env:\n          WEB_EXT_API_KEY: ${{ secrets.AMO_API_KEY }}\n      - name: Import the release key\n',
+    ],
+    [
+      'release-extension.yml',
+      '      - name: Import the release key\n        run: |\n          curl -fsS "https://keys.openpgp.org/vks/v1/by-fingerprint/$RELEASE_KEY_FPR" |\n            gpg --batch --import\n',
+      '      - name: Import the release key\n        run: gpg --batch --import key.asc\n',
+    ],
   ])('%s: replacing %j with %j is refused', (file, from, to) => {
     expect(read(file)).toContain(from);
     expect(() => check(file, read(file).replace(from, to))).toThrow();

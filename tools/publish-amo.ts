@@ -1,7 +1,8 @@
 /**
- * publish-amo (docs/release.md, "Release checklist"): submits a release to addons.mozilla.org
- * from the maintainer's own computer. The AMO API key is never stored on GitHub; it is read from
- * WEB_EXT_API_KEY and WEB_EXT_API_SECRET, for example injected by `bws run`.
+ * publish-amo (docs/release.md, "Release checklist"): submits a release to addons.mozilla.org.
+ * The amo job of release-extension.yml runs it once the GitHub release is published; a maintainer
+ * can run it by hand. The AMO API key is read from WEB_EXT_API_KEY and WEB_EXT_API_SECRET (in the
+ * workflow, from the secrets of the `amo` environment; by hand, for example injected by `bws run`).
  *
  * Usage: see USAGE below (`npm run publish:amo -- --help`).
  *

@@ -33,14 +33,17 @@ A release is one `MAJOR.MINOR.PATCH` version, one signed tag
    (without the paragraph that links to that GitHub release) and how to check its files. There is
    no draft to review first, so the notes must be final at the tag. Check `SHA256SUMS` and the
    provenance of the published files ([how](security.md#check-it-yourself)).
-4. **Submit** from the maintainer's computer: `bws run -- npm run publish:amo -- v<version>`. It
-   checks the tag signature, `SHA256SUMS`, the provenance, the manifest and the version's notes at the
-   tag, then uploads the attested zip unchanged, creates the version with the source tarball and the
-   notes for the reviewer, and sets its release notes; `--dry-run` only checks. If AMO refuses the
-   release notes, the version is already submitted: do not run publish-amo again (AMO refuses a
-   second version with the same number), but set the notes from `store/amo/versions/<version>/` on
-   the version's page in AMO's Developer Hub. The first version was submitted on AMO's website
-   instead, with the listing text.
+4. **Submit to AMO**: the workflow's `amo` job then runs `npm run publish:amo -- v<version>` with
+   the AMO API key of the `amo` environment (if that environment requires a reviewer, the job
+   waits for the maintainer's approval in the run). It checks the tag signature, `SHA256SUMS`, the
+   provenance, the manifest and the version's notes at the tag, then uploads the attested zip
+   unchanged, creates the version with the source tarball and the notes for the reviewer, and sets
+   its release notes. If the job fails before AMO has the version, run the failed job again, or
+   run the same command on the maintainer's computer (`bws run -- npm run publish:amo --
+   v<version>`; `--dry-run` only checks). If AMO refuses the release notes, the version is already
+   submitted: do not run publish-amo again (AMO refuses a second version with the same number), but
+   set the notes from `store/amo/versions/<version>/` on the version's page in AMO's Developer Hub.
+   The first version was submitted on AMO's website instead, with the listing text.
 5. **Update the listing** once AMO has approved the version:
    `bws run -- npm run amo:listing -- v<version>`. It reads `store/amo/` at the tag, refuses while
    AMO serves another version, sets the summary, description, developer comments and privacy policy
@@ -65,8 +68,9 @@ Nothing CI produces reaches the extension at runtime.
   latest release with the navigation script cache that Nightly turns on.
 - `release-extension.yml` (a `v*` tag): requires an annotated tag on `main`, equal to the package
   version, signed by the release key (`RELEASE_KEY_FPR`). It builds twice and compares, adds the
-  source tarball and `SHA256SUMS`, attests both with GitHub build provenance and publishes the
-  release with the version's English release notes from `store/amo/versions/<version>/`.
+  source tarball and `SHA256SUMS`, attests both with GitHub build provenance, publishes the
+  release with the version's English release notes from `store/amo/versions/<version>/`, and then
+  submits it to AMO with `publish:amo`.
 - `store-diff.yml` (daily, once the repository variable `AMO_LISTED` is `true`): compares the
   package AMO serves with the attested release zip; only AMO's signature files may differ. AMO
   rewrites `manifest.json` when it signs a package, so the build writes it in AMO's encoding
@@ -81,16 +85,24 @@ Nothing CI produces reaches the extension at runtime.
 ## Repository hardening
 
 `tools/workflows.test.ts` enforces the workflow rules: no default token permissions, exact triggers
-and job permissions, actions pinned by commit SHA, `npm ci --ignore-scripts`, no secrets, no
-`pull_request_target`, and the order of the release steps.
+and job permissions, actions pinned by commit SHA, `npm ci --ignore-scripts`, no secrets but the AMO
+API key in the one step that submits to AMO, no `pull_request_target`, and the order of the release
+steps.
 
 The release key, with every signing subkey, is on the maintainer's GitHub account and on
-keys.openpgp.org. The AMO API key is never stored on GitHub: it is kept in Bitwarden Secrets Manager
-(`WEB_EXT_API_KEY`, `WEB_EXT_API_SECRET`), read by a machine account limited to that project, with an
-expiring token. Once the repository is public, before the first tag: private vulnerability
-reporting, release immutability, a ruleset on `main` (changes only through pull requests, merged by
-squash once every `ci.yml` job is green; no force-push or deletion) and a ruleset on `v*` tags (only
-the maintainer creates, moves or deletes them).
+keys.openpgp.org. The AMO API key (its JWT issuer and secret, from AMO's Developer Hub, "Manage API
+Keys") is stored on GitHub only as the secrets `AMO_API_KEY` and `AMO_API_SECRET` of the
+environment `amo` (Settings → Environments), whose deployment rule admits only tags matching `v*`,
+so no branch, pull request or other workflow can read it; the step that submits to AMO is the only
+one that does. The key can submit a version of any add-on of the account, and AMO can approve a
+listed version automatically, before a person reviews it, so the environment can also require the
+maintainer as a reviewer: each submission then waits for an approval in the run. For runs by hand the key is also
+kept in Bitwarden Secrets Manager (`WEB_EXT_API_KEY`, `WEB_EXT_API_SECRET`), read by a machine
+account limited to that project, with an expiring token; a key regenerated on AMO is replaced in
+both places. Once the repository is public, before the first tag: private vulnerability reporting,
+release immutability, a ruleset on `main` (changes only through pull requests, merged by squash once
+every `ci.yml` job is green; no force-push or deletion) and a ruleset on `v*` tags (only the
+maintainer creates, moves or deletes them).
 
 ## Maintenance
 
