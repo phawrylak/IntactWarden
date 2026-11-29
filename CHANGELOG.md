@@ -6,10 +6,11 @@ All notable changes to this project are documented here. The project follows
 ## 1.0.2 (not published yet)
 
 - **A simpler popup**: clicking the icon shows the state's shield, a sentence, the site, the
-  release it runs and what to do, and fits Firefox's popup without scrolling. **Details** shows
-  where the code comes from, what was checked (one tile per kind of file) and what is not checked,
-  with a way back; **All files and headers** opens the Details page as before. The payment-script
-  consent has its own view. Alerts and Settings are the bell and the gear at the top.
+  release it runs and what to do; in most states it fits Firefox's popup without scrolling.
+  **Details** shows where the code comes from, what was checked (one tile per kind of file) and
+  what is not checked, with a way back; **All files and headers** opens the Details page as before.
+  The payment-script consent has its own view. Alerts and Settings are the bell and the gear at the
+  top.
 
 ## 1.0.1 (2026-11-28)
 

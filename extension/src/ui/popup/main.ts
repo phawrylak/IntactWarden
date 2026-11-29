@@ -140,7 +140,6 @@ function summary(
     ...view.reasons.map(r => el('p', null, r)),
     ...view.flags.map(f => el('p', null, f)),
     ...(view.coResident ? [el('p', null, view.coResident)] : []),
-    ...(view.serverStyleInSummary && view.serverStyle ? [el('p', null, view.serverStyle)] : []),
   ];
   const tone = view.colour === 'red' ? 'red' : view.colour === 'amber' ? 'amber' : 'plain';
   const notice = lines.length > 0 ? el('div', {class: `notice notice-${tone}`}, lines) : null;
@@ -158,20 +157,19 @@ function summary(
 
   // Required access is missing (the "!" on the icon); the grant button below already covers this
   // tab's own origin, so the setup checklist is offered only without it.
-  const access =
-    missingAccess && b.grant === null
-      ? [
-          el('p', {class: 'notice notice-red'}, t('onboarding_permissions_missing')),
-          button(t('options_link_onboarding'), () => void openPage(bridge, PAGES.onboarding), {
-            kind: 'primary',
-          }),
-        ]
-      : null;
+  const accessMissing = missingAccess && b.grant === null;
+  const accessNotice = accessMissing
+    ? el('p', {class: 'notice notice-red'}, t('onboarding_permissions_missing'))
+    : null;
 
   const actions = el(
     'div',
     {class: 'actions'},
-    access,
+    accessMissing
+      ? button(t('options_link_onboarding'), () => void openPage(bridge, PAGES.onboarding), {
+          kind: 'primary',
+        })
+      : null,
     b.checklist
       ? button(
           t('popup_btn_checklist'),
@@ -193,34 +191,30 @@ function summary(
         )
       : null,
     b.allowStyle
-      ? button(
-          t('popup_btn_allow_style'),
-          () => {
-            // The allowance is read when the stylesheet loads, so the tab loads again; the cache is
-            // bypassed so that Firefox fetches the stylesheet instead of reusing a copy it holds.
-            void bridge
-              .call('UI_ALLOW_FOR_TAB', {
-                tab,
-                allowance: {k: 'server-style', path: b.allowStyle!.path},
-              })
-              .then(() => bridge.ext.tabs.reload(tab, {bypassCache: true}))
-              .then(() => window.close())
-              .catch(error => uiWarn('allow-style-failed', error));
-          },
-          {kind: 'primary'},
-        )
+      ? button(t('popup_btn_allow_style'), () => {
+          // The allowance is read when the stylesheet loads, so the tab loads again; the cache is
+          // bypassed so that Firefox fetches the stylesheet instead of reusing a copy it holds.
+          void bridge
+            .call('UI_ALLOW_FOR_TAB', {
+              tab,
+              allowance: {k: 'server-style', path: b.allowStyle!.path},
+            })
+            .then(() => bridge.ext.tabs.reload(tab, {bypassCache: true}))
+            .then(() => window.close())
+            .catch(error => uiWarn('allow-style-failed', error));
+        })
       : null,
     // The consent text first (its own view); agreeing reloads the tab with the vendor allowed for
     // that one page load.
     b.allowThirdParty.map(tp =>
-      button(t('popup_btn_allow_third_party', [tp.label]), () => go({k: 'consent', id: tp.id}), {
-        kind: 'primary',
-      }),
+      button(t('popup_btn_allow_third_party', [tp.label]), () => go({k: 'consent', id: tp.id})),
     ),
     next,
   );
 
-  return [status, notice, progress, actions].filter((x): x is HTMLElement => x !== null);
+  return [status, notice, accessNotice, progress, actions].filter(
+    (x): x is HTMLElement => x !== null,
+  );
 }
 
 function details(
@@ -275,7 +269,7 @@ function details(
                   view.coverage.cells.map(c =>
                     el(
                       'li',
-                      {class: c.bad ? 'cell cell-bad' : 'cell'},
+                      {class: 'cell'},
                       el('strong', null, c.value),
                       el('span', null, c.label),
                     ),
@@ -332,12 +326,13 @@ function details(
 function consent(
   ctx: PageContext,
   tab: number,
+  view: PopupView,
   tp: PopupView['buttons']['allowThirdParty'][number],
   go: (s: Screen) => void,
   focus: Focus,
 ): HTMLElement[] {
   return [
-    subBar(t('consent_third_party_heading', [tp.label]), () => go({k: 'summary'}), null, focus),
+    subBar(t('consent_third_party_heading', [tp.label]), () => go({k: 'summary'}), view, focus),
     el(
       'div',
       {class: 'sub-body'},
@@ -397,7 +392,7 @@ function render(
   }
   if (s.k === 'consent') {
     const tp = view.buttons.allowThirdParty.find(x => x.id === s.id)!;
-    mount(ctx.root, consent(ctx, tab, tp, go, focus));
+    mount(ctx.root, consent(ctx, tab, view, tp, go, focus));
     return focus.target;
   }
   const header = el(
@@ -431,11 +426,20 @@ void startPage('popup_page_title', async ctx => {
     return typeof f?.url === 'string' && f.url.startsWith(blockedUrl);
   };
   const nav: {screen: Screen} = {screen: {k: 'summary'}};
+  // Most state updates change nothing the popup shows; rendering them anyway would take the
+  // keyboard focus away and make screen readers announce the state again.
+  let shown: string | null = null;
+  const show = (tabId: number, view: PopupView, rerender: () => void, missingAccess: boolean) => {
+    const key = JSON.stringify([view, missingAccess]);
+    if (key === shown) return;
+    shown = key;
+    render(ctx, tabId, view, rerender, missingAccess, nav);
+  };
   const refresh = async (): Promise<void> => {
     const onboarding = await ctx.bridge.call('UI_GET_ONBOARDING', {}).catch(() => null);
     const missingAccess = onboarding ? missingPatterns(onboarding).length > 0 : false;
     if (tab === null) {
-      render(ctx, -1, popupView(null, version), () => undefined, missingAccess, nav);
+      show(-1, popupView(null, version), () => undefined, missingAccess);
       return;
     }
     let record: TabStateRecord | null;
@@ -443,6 +447,7 @@ void startPage('popup_page_title', async ctx => {
       record = await ctx.bridge.call('UI_GET_STATE', {tab});
     } catch (error) {
       uiWarn('state-unavailable', error);
+      shown = null;
       renderPageError(ctx.root, 'popup_error');
       return;
     }
@@ -450,7 +455,7 @@ void startPage('popup_page_title', async ctx => {
       record === null && (await onBlockedPage())
         ? blockedTabView(version)
         : popupView(record, version);
-    render(ctx, tab, view, () => void refresh(), missingAccess, nav);
+    show(tab, view, () => void refresh(), missingAccess);
   };
   await refresh();
   ctx.bridge.onBroadcast((type, payload) => {

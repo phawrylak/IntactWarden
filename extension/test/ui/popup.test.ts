@@ -126,15 +126,14 @@ describe('popupView', () => {
     });
     expect(v.coverage).toEqual({
       cells: [
-        {label: 'Document', value: '1/1', bad: false},
-        {label: 'Scripts', value: '41/41', bad: false},
-        {label: 'WASM', value: '1/1', bad: false},
-        {label: 'Styles', value: '1/1', bad: false},
-        {label: 'Data', value: '3/3', bad: false},
+        {label: 'Document', value: '1/1'},
+        {label: 'Scripts', value: '41/41'},
+        {label: 'WASM', value: '1/1'},
+        {label: 'Styles', value: '1/1'},
+        {label: 'Data', value: '3/3'},
       ],
       others: 'Unverifiable: 0 · Third-party: 0',
     });
-    expect(v.serverStyleInSummary).toBe(false);
     expect(v.buttons.details).toBe(true);
     expect(v.buttons).not.toHaveProperty('deepVerify');
     expect(v.buttons.checklist).toBeNull();
@@ -170,8 +169,6 @@ describe('popupView', () => {
       'Manifest built in your browser from GitHub release dani-garcia/bw_web_builds v2026.10.1.',
     );
     expect(v.serverStyle).toBe('Server stylesheet: accepted, hides 12 element types.');
-    // Accepted, the stylesheet line is a detail; the summary has the state.
-    expect(v.serverStyleInSummary).toBe(false);
     expect(v.serverStyleNote).toMatch(/^Vaultwarden servers add their own stylesheet/);
     // An http server keeps its scheme in the summary.
     expect(v.site).toBe('http://localhost:8080');
@@ -234,8 +231,6 @@ describe('popupView', () => {
     expect(v.serverStyle).toBe(
       "Server stylesheet: not accepted. The stylesheet has rules beyond hiding the vault's stock elements.",
     );
-    // Not accepted, it is why the tab is amber: the summary says so.
-    expect(v.serverStyleInSummary).toBe(true);
     expect(v.buttons.allowStyle).toEqual({path: '/css/vaultwarden.css'});
     const allowed = popupView(
       tabRecord({
@@ -359,7 +354,7 @@ describe('popupView', () => {
     );
   });
 
-  it('shows only the kinds of file the page loaded, a shortfall in red, and the third parties by name', () => {
+  it('shows only the kinds of file the page loaded, uncoloured, and the third parties by name', () => {
     const c = coverageView(
       counts({
         scripts: {ok: 40, total: 41},
@@ -369,9 +364,11 @@ describe('popupView', () => {
         thirdParty: ['stripe', 'unknown-id', 'stripe'],
       }),
     );
-    expect(c.cells.map(x => `${x.label} ${x.value}${x.bad ? ' bad' : ''}`)).toEqual([
+    // A file that did not match may be a neutral one (a 404 page, a passive file); only the
+    // engine's state says which, so the tiles carry no colour of their own.
+    expect(c.cells.map(x => `${x.label} ${x.value}`)).toEqual([
       'Document 1/1',
-      'Scripts 40/41 bad',
+      'Scripts 40/41',
       'Styles 1/1',
       'Data 3/3',
       'Fonts 2/2',

@@ -290,7 +290,7 @@
     "message": "Brak stanu weryfikacji dla tej karty (mogła zostać zamknięta lub odświeżona)."
   },
   "details_no_tab": {
-    "message": "Nie wskazano karty. Otwórz Szczegóły z okienka IntactWarden."
+    "message": "Nie wskazano karty. Otwórz Szczegóły w okienku IntactWarden, a potem „Wszystkie pliki i nagłówki”."
   },
   "details_page_title": {
     "message": "IntactWarden: szczegóły"
@@ -1102,7 +1102,7 @@
     "message": "Ustalanie, na którym wydaniu działa serwer…"
   },
   "popup_vaultwarden_style_note": {
-    "message": "Serwery Vaultwarden dodają własny arkusz stylów. IntactWarden akceptuje go tylko wtedy, gdy jedynie ukrywa standardowe elementy; w Szczegółach widać, co ukrywa."
+    "message": "Serwery Vaultwarden dodają własny arkusz stylów. IntactWarden akceptuje go tylko wtedy, gdy jedynie ukrywa standardowe elementy; strona Szczegóły („Wszystkie pliki i nagłówki”) pokazuje, co ukrywa."
   },
   "privacy_network_github": {
     "message": "GitHub (api.github.com, release-assets.githubusercontent.com, raw.githubusercontent.com), aby pobrać wydanie, na którym działa chroniona witryna, a którego IntactWarden jeszcze nie ma. Żądania nie zawierają ciasteczek, danych logowania ani adresu witryny. Poza losowym adresem dodatku (moz-extension://…), który Firefox dołącza do żądań do raw.githubusercontent.com, są takie same dla każdego użytkownika danego wydania."

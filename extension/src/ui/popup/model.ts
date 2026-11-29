@@ -80,12 +80,14 @@ export interface PopupButtons {
   }[];
 }
 
-/** One cell of "What was checked": "41/41" over "Scripts". */
+/**
+ * One cell of "What was checked": "41/41" over "Scripts". Never coloured: a file that did not
+ * match can also be a neutral one (an unbound document, a passive file, a 404 page), and only the
+ * engine's state says which; the reasons and the Details page name the file.
+ */
 export interface CoverageCell {
   readonly label: string;
   readonly value: string;
-  /** Fewer files matched than were loaded: shown in red. */
-  readonly bad: boolean;
 }
 
 /** What was checked: a cell per kind of file, then "Unverifiable: 0 · Third-party: 1 (Stripe)". */
@@ -113,8 +115,6 @@ export interface PopupView {
   readonly provenance: ProvenanceView | null;
   readonly coverage: CoverageView | null;
   readonly serverStyle: string | null;
-  /** The server stylesheet line belongs in the summary: it is why the tab is amber. */
-  readonly serverStyleInSummary: boolean;
   readonly serverStyleNote: string | null;
   readonly coResident: string | null;
   readonly limits: readonly string[];
@@ -149,7 +149,6 @@ export function coverageView(c: CoverageCounts): CoverageView {
   const cell = (key: string, n: {ok: number; total: number}): CoverageCell => ({
     label: t(key),
     value: `${n.ok}/${n.total}`,
-    bad: n.ok < n.total,
   });
   const cells = [
     cell('coverage_label_document', c.document),
@@ -309,7 +308,6 @@ export function popupView(record: TabStateRecord | null, extVersion: string): Po
       provenance: null,
       coverage: null,
       serverStyle: null,
-      serverStyleInSummary: false,
       serverStyleNote: null,
       coResident: null,
       limits: [],
@@ -344,7 +342,6 @@ export function popupView(record: TabStateRecord | null, extVersion: string): Po
     provenance: prov,
     coverage: top ? coverageView(top.counts) : null,
     serverStyle: style.line,
-    serverStyleInSummary: style.line !== null && record.state === 'UNVERIFIED_STYLE',
     serverStyleNote: style.note,
     coResident: top?.coResident
       ? t('popup_co_resident_source', [top.coResident.sourcePath, formatTime(record.updatedAt)])

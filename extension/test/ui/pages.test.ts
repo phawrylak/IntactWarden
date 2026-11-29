@@ -646,6 +646,37 @@ describe('popup', () => {
     expect(page.app.button('Details')).not.toBeNull();
   });
 
+  it('leaves the details view when the tab is no longer protected', async () => {
+    const current: {record: unknown} = {record: tabRecord()};
+    const page = await openPage('popup', {current: popup(current)});
+    page.app.button('Details')!.click();
+    expect(page.app.byClass('icon-back')).not.toBeNull();
+    current.record = null;
+    await page.broadcast('STATE_UPDATED', {tab: 7});
+    expect(page.app.byClass('icon-back')).toBeNull();
+    expect(page.app.textContent).toContain('This site is not protected');
+  });
+
+  it('says the reason for a refused server stylesheet once, and offers it as an ordinary button', async () => {
+    const record = tabRecord({
+      state: 'UNVERIFIED_STYLE',
+      reasons: ['custom-rules'],
+      top: topDoc({
+        serverStyle: {
+          path: '/css/vaultwarden.css',
+          accepted: false,
+          hiddenCount: 0,
+          reason: 'custom-rules',
+        },
+      }),
+    });
+    const page = await openPage('popup', {current: popup({record})});
+    const reason = "The stylesheet has rules beyond hiding the vault's stock elements.";
+    expect(page.app.textContent.split(reason)).toHaveLength(2);
+    const allow = page.app.button('Allow the server stylesheet for this tab and reload')!;
+    expect(allow.className).not.toContain('btn-primary');
+  });
+
   it('keeps an open payment consent across a state update, until its button is gone', async () => {
     const blockedStripe = tabRecord({
       state: 'THIRD_PARTY_CODE',

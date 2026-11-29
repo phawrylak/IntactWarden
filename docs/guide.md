@@ -173,7 +173,7 @@ one, open it in a private window where IntactWarden does not run, or in a Firefo
 it.
 
 **`/css/vaultwarden.css`** is accepted only if it just hides standard elements, such as "Create
-account" when sign-ups are off (**Details** lists them).
+account" when sign-ups are off (the **Details** page lists them).
 
 **Other pages on the same host name** (outside the vault's path, error pages) are blocked. Serve
 other sites from another host name.

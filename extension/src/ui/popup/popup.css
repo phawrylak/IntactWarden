@@ -1,7 +1,7 @@
 /*
  * Popup: a summary (the state's shield, title and sentence, the site, what to do) and a details
- * view. Fixed width; Firefox shows a popup up to about 600 px high, and the summary stays well
- * below that. Shared tokens and components: ui.css.
+ * view. Fixed width; Firefox shows a popup up to about 600 px high, and in most states the summary
+ * fits in that. Shared tokens and components: ui.css.
  */
 
 html,
@@ -357,16 +357,6 @@ main.page-popup {
   font-size: 0.8em;
   color: var(--muted);
   overflow-wrap: anywhere;
-}
-
-.cell-bad {
-  border-color: var(--red);
-  background: var(--red-bg);
-}
-
-.cell-bad strong,
-.cell-bad span {
-  color: var(--red);
 }
 
 ul.plain {
