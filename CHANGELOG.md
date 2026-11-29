@@ -35,11 +35,14 @@ All notable changes to this project are documented here. The project follows
   the guide's `WEB_VAULT_FOLDER` advice. The block itself is unchanged.
 - **Wait before using a new release** (settings, off by default): for the number of hours you set,
   from 1 to 72, a page of a release GitHub published (or whose file it last uploaded) less than
-  that long ago is New release (amber), so you can wait before you unlock your vault: a harmful
-  release is sometimes found and withdrawn within hours. Meanwhile, when a page of it loads,
-  IntactWarden asks GitHub again, at most every 15 minutes per release, whether the release is
-  still there unchanged: a release that is gone is Build not verified, one whose file or tag
-  changed is Disputed. Once the time has passed, the release turns green after one more check.
+  that long ago waits behind a page that says the release is new (New release, amber), so you can
+  wait before you unlock your vault: a harmful release is sometimes found and withdrawn within
+  hours. **Open anyway** there opens the release in every tab and is remembered; its pages are then
+  New release until the time ends. Meanwhile, when a page of it loads, IntactWarden asks GitHub
+  again, at most every 15 minutes per release, whether the release is still there unchanged: a
+  release that is gone is Build not verified, one whose file or tag changed is Disputed. Once the
+  time has passed, the release turns green after one more check, and a waiting page opens by
+  itself.
 - **A simpler popup**: clicking the icon shows the state's shield, a sentence, the site, the
   release it runs and what to do; in most states it fits Firefox's popup without scrolling.
   **Details** shows where the code comes from, what was checked (one tile per kind of file) and

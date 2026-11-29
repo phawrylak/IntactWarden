@@ -738,6 +738,7 @@ function ev(over: Partial<EvaluateInput> = {}, s: Partial<DocumentSessionRecord>
     rollback: false,
     deploymentKind: 'self-hosted',
     newRelease: null,
+    releaseOpened: false,
     ...over,
   });
 }
@@ -980,16 +981,35 @@ describe('evaluateSession', () => {
       'rollback',
     ]);
   });
-  it('a new release is amber and allowed; a withdrawn one is denied like an unpublished build', () => {
+  it('a new release is amber and held until opened; a withdrawn one is denied like an unpublished build', () => {
     const recent = ev({newRelease: 'recent'});
     expect(recent).toMatchObject({
       state: 'NEW_RELEASE',
       reasons: ['recent'],
-      action: 'allow',
-      denial: null,
+      action: 'deny',
+      denial: {state: 'NEW_RELEASE', reasons: ['recent'], proceedOnce: false},
       alert: null,
+      newRed: false,
     });
-    expect(ev({newRelease: 'unchecked'}).reasons).toEqual(['unchecked']);
+    expect(ev({newRelease: 'unchecked'})).toMatchObject({
+      reasons: ['unchecked'],
+      action: 'deny',
+    });
+    // "Open anyway": still amber, no longer held, on the cloud too.
+    for (const deploymentKind of ['cloud', 'self-hosted'] as const) {
+      expect(ev({newRelease: 'recent', releaseOpened: true, deploymentKind})).toMatchObject({
+        state: 'NEW_RELEASE',
+        action: 'allow',
+        denial: null,
+      });
+    }
+    // Opening a release lets nothing else through: a state that denies on its own still does.
+    expect(ev({newRelease: 'recent', releaseOpened: true, buildStatus: 'withdrawn'})).toMatchObject(
+      {state: 'BUILD_UNVERIFIED', action: 'deny'},
+    );
+    expect(ev({releaseOpened: true}, {binding: null, docClass: 'not-covered'})).toMatchObject({
+      action: 'deny',
+    });
     // Not without a bound document, and never above a state that outranks it.
     expect(ev({newRelease: 'recent'}, {binding: null, docClass: 'not-covered'}).state).toBe(
       'NOT_COVERED',

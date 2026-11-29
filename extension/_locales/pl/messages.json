@@ -44,6 +44,54 @@
   "blocked_btn_retry": {
     "message": "Spróbuj ponownie"
   },
+  "blocked_new_release_heading": {
+    "message": "To wydanie jest nowe"
+  },
+  "blocked_new_release_sentence": {
+    "message": "Każdy plik tej strony zgadza się z wydaniem na GitHubie, $VERSION$, opublikowanym $DATE$.",
+    "description": "Placeholders: $VERSION$, $DATE$.",
+    "placeholders": {
+      "version": {
+        "content": "$1"
+      },
+      "date": {
+        "content": "$2"
+      }
+    }
+  },
+  "blocked_new_release_sentence_undated": {
+    "message": "Każdy plik tej strony zgadza się z wydaniem na GitHubie, $VERSION$.",
+    "description": "Placeholders: $VERSION$.",
+    "placeholders": {
+      "version": {
+        "content": "$1"
+      }
+    }
+  },
+  "blocked_new_release_why": {
+    "message": "Nowe wydania są czasem wycofywane w pierwszych godzinach, gdy ktoś odkryje, że są szkodliwe, dlatego IntactWarden czeka z otwarciem nowego wydania tyle, ile ustawiono w Ustawieniach. Jeśli możesz, poczekaj z odblokowaniem sejfu."
+  },
+  "blocked_new_release_until": {
+    "message": "Strona otworzy się sama po $TIME$, gdy IntactWarden sprawdzi na GitHubie, że wydanie nadal tam jest i się nie zmieniło.",
+    "description": "Placeholders: $TIME$.",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "blocked_new_release_checking": {
+    "message": "Czas oczekiwania minął. IntactWarden pyta GitHuba, najwyżej co 15 minut, czy wydanie nadal tam jest i się nie zmieniło, a strona otworzy się sama po sprawdzeniu. Jeśli GitHub jest nieosiągalny, poczekaj albo wybierz „Otwórz mimo to”."
+  },
+  "blocked_btn_open_anyway": {
+    "message": "Otwórz mimo to"
+  },
+  "blocked_open_anyway_hint": {
+    "message": "„Otwórz mimo to” otwiera to wydanie we wszystkich kartach i zostaje zapamiętane (w oknie prywatnym do zamknięcia ostatniego takiego okna). Do końca czasu oczekiwania jego strony mają stan Nowe wydanie (bursztynowy)."
+  },
+  "blocked_open_failed": {
+    "message": "Nie udało się otworzyć wydania. Wczytaj stronę ponownie i spróbuj jeszcze raz."
+  },
   "blocked_confirm_hint": {
     "message": "Odblokuj sejf na tej stronie tylko wtedy, gdy ufasz temu, kto prowadzi ten serwer, i wiesz, dlaczego serwuje tę kompilację: niezweryfikowany kod albo stare wydanie ze znanymi lukami mogą ujawnić hasło główne i całą zawartość sejfu."
   },
@@ -909,7 +957,7 @@
     "message": "Czekaj z użyciem nowego wydania (godziny)"
   },
   "options_release_wait_hint": {
-    "message": "Przez tyle godzin od publikacji wydania na GitHubie jego strony mają stan Nowe wydanie (bursztynowy), żeby można było poczekać z odblokowaniem sejfu: nowe wydania są czasem wycofywane w pierwszych godzinach, gdy ktoś odkryje, że są szkodliwe. W tym czasie IntactWarden ponownie pyta GitHuba, czy wydanie nadal tam jest. 0 wyłącza tę funkcję; najwyżej $MAX$.",
+    "message": "Przez tyle godzin od publikacji wydania na GitHubie jego strony czekają za stroną z informacją, że wydanie jest nowe, żeby można było poczekać z odblokowaniem sejfu: nowe wydania są czasem wycofywane w pierwszych godzinach, gdy ktoś odkryje, że są szkodliwe. „Otwórz mimo to” na tej stronie otwiera wydanie; do końca tego czasu jego strony mają wtedy stan Nowe wydanie (bursztynowy). W tym czasie IntactWarden ponownie pyta GitHuba, czy wydanie nadal tam jest. 0 wyłącza tę funkcję; najwyżej $MAX$.",
     "description": "Placeholders: $MAX$.",
     "placeholders": {
       "max": {

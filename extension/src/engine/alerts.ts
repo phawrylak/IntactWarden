@@ -249,6 +249,14 @@ export class AlertBook {
     return null;
   }
 
+  /** Whether the record `id` (an incident or a denial) is a private window's. */
+  async isPrivate(id: string): Promise<boolean> {
+    if ((await this.#log(true).catch((): IncidentRecord[] => [])).some(r => r.id === id))
+      return true;
+    const v = await this.#session.get<unknown>(PRIVATE_DENIALS).catch(() => undefined);
+    return Array.isArray(v) && (v as unknown[]).filter(isIncident).some(r => r.id === id);
+  }
+
   async listIncidents(limit: number): Promise<IncidentRecord[]> {
     const now = this.#now();
     return (await this.#all())

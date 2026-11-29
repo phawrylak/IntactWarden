@@ -18,6 +18,11 @@
  *   be BUILD_UNVERIFIED (a failed deep verify, the give-up time), the view the background returns
  *   is final, with the failed job (and "Proceed once" on a self-hosted server): the page shows it
  *   and stops polling.
+ * - NEW_RELEASE (`view.newRelease`): the release is within the user's waiting time for new
+ *   releases. "Go back", and "Open anyway", which remembers the choice for the release
+ *   (UI_OPEN_RELEASE) and loads the page. The page polls UI_GET_BLOCKED every 10 s (the background
+ *   asks GitHub about the release once the time has passed) and loads the page once a load would
+ *   no longer be held (`view.reload`).
  *   The fragment of the original URL is never stored, so a hash route restarts at the vault's home.
  */
 
@@ -34,9 +39,12 @@ import {userDocUrl} from '../shared/docs.ts';
 import {button, checkbox, el, link, mount} from '../shared/dom.ts';
 import {uiWarn} from '../shared/log.ts';
 import {incidentFromHash, renderPageError, startPage, type PageContext} from '../shared/page.ts';
+import {formatDateTime} from '../shared/format.ts';
 import {colourFor} from '../shared/stateText.ts';
 
 const POLL_MS = 60_000;
+/** NEW_RELEASE: soon after the background has asked GitHub about the release, the page loads. */
+const RELEASE_POLL_MS = 10_000;
 
 async function currentTab(ctx: PageContext): Promise<number | null> {
   const tabs = await ctx.bridge.ext.tabs.query({active: true, currentWindow: true});
@@ -275,6 +283,71 @@ function renderNewBuild(ctx: PageContext, view: BlockedView, checkNow: () => voi
   );
 }
 
+/** NEW_RELEASE: the release is within the waiting time (amber; "Open anyway"). */
+function renderNewRelease(
+  ctx: PageContext,
+  view: BlockedView,
+  release: NonNullable<BlockedView['newRelease']>,
+  incidentId: string,
+  go: (target: string) => void,
+): void {
+  const v = blockedPageView(view);
+  const status = el('p', {class: 'muted', attrs: {role: 'status', 'aria-live': 'polite'}});
+  const released =
+    release.releasedAt === null
+      ? t('blocked_new_release_sentence_undated', [release.version])
+      : t('blocked_new_release_sentence', [release.version, formatDateTime(release.releasedAt)]);
+  const when = view.reasons.includes('unchecked')
+    ? t('blocked_new_release_checking')
+    : release.until === null
+      ? null
+      : t('blocked_new_release_until', [formatDateTime(release.until)]);
+  const target = v.target;
+  const open = button(
+    t('blocked_btn_open_anyway'),
+    () => {
+      if (target === null) return;
+      open.disabled = true;
+      void ctx.bridge
+        .call('UI_OPEN_RELEASE', {incidentId})
+        .then(ok => {
+          if (!ok) throw new Error('not opened');
+          go(target);
+        })
+        .catch((error: unknown) => {
+          uiWarn('open-release-failed', error);
+          status.textContent = t('blocked_open_failed');
+          open.disabled = false;
+        });
+    },
+    {disabled: target === null, id: 'open-release'},
+  );
+  document.title = t('blocked_page_title');
+  mount(
+    ctx.root,
+    el(
+      'section',
+      {class: 'status-band state-amber', attrs: {role: 'status'}},
+      el('h1', {class: 'state-title'}, t('blocked_new_release_heading')),
+      el('p', null, released),
+      el('p', null, t('blocked_new_release_why')),
+      when ? el('p', null, when) : null,
+    ),
+    el(
+      'section',
+      {class: 'card'},
+      el(
+        'dl',
+        {class: 'kv'},
+        v.rows.slice(0, 2).map(r => [el('dt', null, r.label), el('dd', {class: 'mono'}, r.value)]),
+      ),
+    ),
+    el('div', {class: 'actions'}, button(t('blocked_btn_back'), goBack, {kind: 'primary'}), open),
+    el('p', {class: 'muted'}, t('blocked_open_anyway_hint')),
+    status,
+  );
+}
+
 void startPage('blocked_page_title', async ctx => {
   const incidentId = incidentFromHash(location.hash);
   if (incidentId === null) {
@@ -285,6 +358,16 @@ void startPage('blocked_page_title', async ctx => {
   let polling = false;
   // A final view is shown: nothing more to wait for (a re-render would clear the confirmation).
   let final = false;
+  // Loads the page once: the only navigation (a second one would cancel the first one's request,
+  // and the failed filter of that request would raise a false origin alert).
+  const go = (target: string): void => {
+    if (reloading) return;
+    reloading = true;
+    location.assign(target);
+  };
+  // NEW_RELEASE: what is shown (re-rendered only when it changes), and where the page loads.
+  let shown: string | null = null;
+  let releaseTarget: string | null = null;
   const load = async (): Promise<void> => {
     if (reloading || final) return;
     let view: BlockedView | null;
@@ -292,15 +375,38 @@ void startPage('blocked_page_title', async ctx => {
       view = await ctx.bridge.call('UI_GET_BLOCKED', {incidentId});
     } catch (error) {
       uiWarn('blocked-unavailable', error);
+      shown = null;
       renderPageError(ctx.root);
       return;
     }
-    // Two loads can be in flight at once (two broadcasts): only the first may navigate (a second
-    // navigation would cancel the first one's request, and the failed filter of that request would
-    // raise a false origin alert) or show a final view.
+    // Two loads can be in flight at once (two broadcasts): only the first may navigate or show a
+    // final view.
     if (reloading || final) return;
     if (view === null) {
+      // The record of a new release's hold went (it lives in memory, newest 20): a new load
+      // decides again.
+      if (releaseTarget !== null) {
+        go(releaseTarget);
+        return;
+      }
       renderPageError(ctx.root, 'blocked_not_found');
+      return;
+    }
+    if (view.state === 'NEW_RELEASE' && (view.reload === true || view.newRelease !== undefined)) {
+      const target = blockedPageView(view).target;
+      releaseTarget = target;
+      if (view.reload === true && target !== null) {
+        go(target);
+        return;
+      }
+      const key = JSON.stringify([view.reasons, view.newRelease ?? null]);
+      if (view.newRelease !== undefined && shown !== key) {
+        shown = key;
+        renderNewRelease(ctx, view, view.newRelease, incidentId, go);
+      }
+      if (polling) return;
+      polling = true;
+      setInterval(() => void load(), RELEASE_POLL_MS);
       return;
     }
     if (!view.retry) {

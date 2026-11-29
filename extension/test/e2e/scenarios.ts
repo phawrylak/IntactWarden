@@ -1477,21 +1477,63 @@ export const SCENARIOS: readonly Scenario[] = [
     id: 'vw-new-release',
     title:
       'A waiting time for new releases of 24 hours; Vaultwarden 2026.10.1, published on the GitHub ' +
-      'mirror an hour ago, not bundled → deep verify, then the vault is New release (amber, ' +
-      'allowed) and the tab state carries the release time; the waiting time turned off → ' +
+      'mirror an hour ago, not bundled → deep verify, then the vault waits behind a blocked page ' +
+      'that says the release is new (amber, no incident, no notification), in a second tab too; ' +
+      '"Open anyway" there loads the vault, New release (amber) with the release time, and the ' +
+      "second tab's blocked page loads the vault by itself; the waiting time turned off → " +
       'VERIFIED without a reload',
     pkg: 'bitwarden-only',
     async run(d, fx) {
       await d.ui('UI_SET_SETTINGS', {patch: {releaseWaitHours: 24}});
       await addInstance(d, fx.vaultwarden);
       const url = `${fx.vaultwarden.origin}/`;
+      const blockedPage = `${d.baseUrl}ui/blocked.html#`;
+      const newReleasePage = async (tab: number) => {
+        const u = await d.tabUrl(tab);
+        if (!u.startsWith(blockedPage)) return null;
+        const incidentId = decodeURIComponent(u.slice(u.indexOf('#') + 1));
+        const v = await d.ui('UI_GET_BLOCKED', {incidentId});
+        return v?.state === 'NEW_RELEASE' ? v : null;
+      };
       const tab = await d.open(url);
-      // NEW_BUILD's blocked page, deep verify from the mirror, then the page reloads the vault.
+      // NEW_BUILD's blocked page, deep verify from the mirror, then the page reloads the vault,
+      // which now waits behind the blocked page of a new release.
+      const waiting = (await poll(
+        'the blocked page of a new release',
+        () => newReleasePage(tab),
+        v => v !== null,
+        180_000,
+      ))!;
+      expect(waiting).toMatchObject({
+        reasons: ['recent'],
+        canProceedOnce: false,
+        retry: false,
+        newRelease: {version: '2026.10.1'},
+      });
+      const released = waiting.newRelease!.releasedAt!;
+      expect(Date.now() - released).toBeGreaterThan(30 * 60 * 1000);
+      expect(Date.now() - released).toBeLessThan(6 * 60 * 60 * 1000);
+      expect(waiting.newRelease!.until).toBe(released + 24 * 60 * 60 * 1000);
+      // Held, not attacked: no notification, no incident, no alert.
+      expect(await d.notifications()).toEqual([]);
+      expect(await d.ui('UI_LIST_ALERTS', {})).toEqual([]);
+      const incidents = await d.ui('UI_LIST_INCIDENTS', {limit: 50});
+      expect(incidents.filter(i => i.state === 'NEW_RELEASE')).toEqual([]);
+      // A second tab waits too.
+      const second = await d.open(url);
       await poll(
-        'the vault, deep verified and reloaded',
+        'the second tab waits',
+        () => newReleasePage(second),
+        v => v !== null,
+        60_000,
+      );
+      // "Open anyway" on the first tab's blocked page.
+      await d.pageClick(tab, '#open-release');
+      await poll(
+        'the vault after "Open anyway"',
         () => d.tabUrl(tab),
         u => u === url,
-        180_000,
+        30_000,
       );
       const amber = await waitForState(
         d,
@@ -1501,16 +1543,29 @@ export const SCENARIOS: readonly Scenario[] = [
         60_000,
       );
       expect(amber.reasons).toEqual(['recent']);
-      const released = amber.top!.binding!.releasedAt;
-      expect(released).not.toBeNull();
-      expect(Date.now() - released!).toBeGreaterThan(30 * 60 * 1000);
-      expect(Date.now() - released!).toBeLessThan(6 * 60 * 60 * 1000);
+      expect(amber.top!.binding!.releasedAt).toBe(released);
+      // The choice holds for the release: the second tab's blocked page loads the vault itself.
+      await poll(
+        'the second tab loads the vault',
+        () => d.tabUrl(second),
+        u => u === url,
+        30_000,
+      );
+      await waitForState(
+        d,
+        second,
+        'NEW_RELEASE',
+        s => s.top?.binding?.buildId === VW_BUILD && allScriptsOk(s),
+        60_000,
+      );
       expect(await d.notifications()).toEqual([]);
       await d.ui('UI_SET_SETTINGS', {patch: {releaseWaitHours: 0}});
       await waitForState(d, tab, 'VERIFIED', s => s.top?.binding?.buildId === VW_BUILD);
       return [
-        'waiting time 24 hours: the vault of a release published an hour ago is New release ' +
-          `(recent), released ${new Date(released!).toISOString()}`,
+        'waiting time 24 hours: the vault of a release published an hour ago waits behind its ' +
+          `blocked page (recent), released ${new Date(released).toISOString()}; no incident`,
+        'a second tab waits too',
+        '"Open anyway": the vault loads, New release (amber); the second tab loads by itself',
         'waiting time off: VERIFIED without a reload',
         await expectPrivateStorage(d),
       ];
