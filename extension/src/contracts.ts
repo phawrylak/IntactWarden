@@ -786,6 +786,11 @@ export interface Binding {
   readonly boundAt: EpochMs;
   /** Bound after the fact (flag RETRO). */
   readonly retro: boolean;
+  /**
+   * When it bound, the origin had served a newer version before (lastSeen): decided once, so a
+   * newer build another tab sees later does not turn an open document into a rollback.
+   */
+  readonly rollback?: true;
 }
 
 export type DocClass =
@@ -1283,7 +1288,7 @@ export interface EvaluateInput {
   readonly engineHealthy: boolean;
   readonly permissionGranted: boolean;
   /**
-   * lastSeen says this origin served a newer version before: ROLLBACK on a self-hosted server,
+   * The document's binding is a rollback (Binding.rollback): ROLLBACK on a self-hosted server,
    * BUILD_UNVERIFIED `rollback` on the Bitwarden cloud.
    */
   readonly rollback: boolean;

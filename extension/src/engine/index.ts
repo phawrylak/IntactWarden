@@ -884,7 +884,9 @@ class EngineImpl implements EngineRuntime {
     core: LoadedCore,
     retro: boolean,
   ): Promise<void> {
-    const b = {...binding, retro};
+    // A rollback is judged against the builds seen before this document bound, never again later.
+    const rollback = this.#alerts.isRollback(s.origin, binding.version);
+    const b = {...binding, retro, ...(rollback ? {rollback: true as const} : {})};
     // The binding becomes visible together with the retro results, in one synchronous step: an
     // evaluation in between would see recorded items under a bound document (an engine fault that
     // R6 keeps for the document's life).
@@ -1768,7 +1770,7 @@ class EngineImpl implements EngineRuntime {
         originAlert: this.#alerts.get(s.origin),
         engineHealthy: !this.#startFailed,
         permissionGranted: po?.granted ?? false,
-        rollback: s.binding !== null && this.#alerts.isRollback(s.origin, s.binding.version),
+        rollback: s.binding?.rollback === true,
         // An origin no longer registered is PROTECTION_LOST anyway; the stricter rules apply.
         deploymentKind: po?.deployment.kind ?? 'cloud',
       });

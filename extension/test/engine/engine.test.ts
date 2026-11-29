@@ -10,7 +10,7 @@ import {describe, expect, it} from 'vitest';
 import {registerEngineHandlers} from '../../src/engine/handlers.ts';
 import type {Handler, Router} from '../../src/platform/messaging.ts';
 import type {HintResult, MessageType} from '../../src/contracts.ts';
-import {details} from './helpers/fakeExt.ts';
+import {details, FakeArea, FakeTimers} from './helpers/fakeExt.ts';
 import {
   BW_ORIGIN,
   bwCloudCore,
@@ -225,6 +225,42 @@ describe('engine', () => {
     expect(w.env.local.data.get('l:v1:lastSeen')).toMatchObject({
       [CLOUD_ORIGIN]: {version: '2026.10.1'},
     });
+  });
+
+  it('a page open through a deployment does not become a rollback when another tab loads the newer build, also after a restart', async () => {
+    const NEW = bytes('<!doctype html><html>cloud 2026.10.1</html>');
+    const OLD = bytes('<!doctype html><html>cloud 2026.10.0</html>');
+    const options = {
+      origins: [bwCloudOrigin()],
+      cores: [
+        bwCloudCore('2026.10.1', {'/index.html': {bytes: NEW}}),
+        bwCloudCore('2026.10.0', {'/index.html': {bytes: OLD}}),
+      ],
+      session: new FakeArea(),
+      local: new FakeArea(),
+      timers: new FakeTimers(),
+    };
+    const w = await createWorld(options);
+    // Tab 1 loads the build the cloud runs; then the cloud deploys a newer one, which tab 2 loads.
+    await load(w, CLOUD_ORIGIN, 1, OLD);
+    expect((await w.tab(1))?.state).toBe('VERIFIED');
+    await load(w, CLOUD_ORIGIN, 2, NEW);
+    expect((await w.tab(2))?.state).toBe('VERIFIED');
+    expect(w.env.local.data.get('l:v1:lastSeen')).toMatchObject({
+      [CLOUD_ORIGIN]: {version: '2026.10.1'},
+    });
+    // Tab 1's document is evaluated again (closing the site's alert does that) and stays as it was:
+    // it was the newest build seen when it loaded.
+    await w.engine.acknowledgeAlert(CLOUD_ORIGIN);
+    await w.settle();
+    expect(await w.tab(1)).toMatchObject({state: 'VERIFIED', reasons: []});
+    // The event page starts again and evaluates every live document: the same.
+    const again = await createWorld(options);
+    await again.settle();
+    expect(await again.tab(1)).toMatchObject({state: 'VERIFIED', reasons: []});
+    // A new load of the older build is a rollback.
+    expect((await load(again, CLOUD_ORIGIN, 3, OLD)).output).toHaveLength(0);
+    expect(await again.tab(3)).toMatchObject({state: 'BUILD_UNVERIFIED', reasons: ['rollback']});
   });
 
   it('a release below the minimum version on a fresh install is denied without a deep verify; on a self-hosted server "Proceed once" gets past it', async () => {
