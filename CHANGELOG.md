@@ -8,10 +8,11 @@ All notable changes to this project are documented here. The project follows
 - **Firefox's in-memory caches are emptied**: Firefox can reuse a stylesheet, and in Nightly also a
   script, from memory without any request IntactWarden could hold. IntactWarden serves the code it
   protects `no-store`, which keeps it out of those caches, but a file cached before IntactWarden
-  started (installed, updated or turned on) could be used unchecked by a later page. IntactWarden
-  now has Firefox empty those caches when it starts and before each page of a protected site loads.
-  Firefox carries out at most 20 such requests in 10 minutes per extension and ignores the rest, so
-  after many, a file cached while IntactWarden was off can still be reused for up to 10 minutes.
+  started, or before a site came under protection, could be used unchecked by a later page.
+  IntactWarden now has Firefox empty those caches at those two moments: when it starts in a browser
+  session (also after it is installed, updated or turned on) and when a site comes under protection
+  (its permission granted, its server added). Firefox carries out at most 20 such requests in 10
+  minutes per extension and ignores the rest, so IntactWarden makes them only then.
 - **Minimum web vault versions**: a release older than this IntactWarden version accepts is now
   blocked as Build not verified, even if it matches its GitHub release, as old releases can have
   flaws that are publicly known. On the Bitwarden cloud that is a release from before the month

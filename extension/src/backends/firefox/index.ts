@@ -8,8 +8,9 @@
  * webNavigation.onCreatedNavigationTarget (windows a document opens, for origin taint),
  * webNavigation.onBeforeNavigate (a frame leaves its document, whose responses Firefox then cuts
  * off: `leaving`) and webNavigation.getFrame (the end of a document no navigation event reported,
- * such as a removed iframe); webRequest.handlerBehaviorChanged at start and before each protected
- * top-level document (Firefox's in-memory caches: `dropMemoryCaches`).
+ * such as a removed iframe); webRequest.handlerBehaviorChanged when the browser session's first
+ * instance starts and when a site comes under protection (Firefox's in-memory caches:
+ * `dropMemoryCaches`).
  *
  * Listeners are registered synchronously in start() with an `<all_urls>` filter (events only fire
  * for hosts the extension may access) and decide per origin from the registry, read at request
@@ -35,6 +36,7 @@ import {
   type ObservationSink,
   type Origin,
   type ProtectedOrigin,
+  type ProtectedOrigins,
   type RedactedUrl,
   type RequestObs,
   type ResType,
@@ -63,6 +65,8 @@ export interface FirefoxBackendDeps {
   readonly now: () => number;
   /** The registry's protected origin, read at request time (never a copy). */
   readonly lookup: (origin: Origin) => ProtectedOrigin | null;
+  /** The registry's protected origins when the engine is ready (what `originsChanged` compares to). */
+  readonly protectedOrigins?: () => ProtectedOrigins;
   /** Resolves when the engine is ready (the listeners wait on it). */
   readonly whenReady?: WhenReady;
   readonly session?: SessionStore;
@@ -131,7 +135,25 @@ interface Rec {
   settled: (() => void)[];
 }
 
-export type FirefoxBackend = ObservingBackend;
+export interface FirefoxBackend extends ObservingBackend {
+  /** The registry's protected origins changed: one that has newly come under protection empties the caches. */
+  originsChanged(origins: ProtectedOrigins): void;
+}
+
+/**
+ * Set once Firefox's in-memory caches were dropped in this browser session (storage.session is
+ * also emptied when the extension is installed, updated or turned on).
+ */
+const CACHES_DROPPED_KEY = 's:v1:ff:caches-dropped';
+
+/** Firefox carries out at most this many handlerBehaviorChanged calls per extension… */
+const CACHE_DROP_LIMIT = 20;
+/** …in this window, and returns from the others without doing anything. */
+const CACHE_DROP_WINDOW_MS = 10 * 60_000;
+
+/** The origins the extension filters: protected, with the host permission granted. */
+const filteredOf = (o: ProtectedOrigins): ReadonlySet<Origin> =>
+  new Set(o.origins.filter(p => p.granted).map(p => p.origin));
 
 /** Buffering budget per response (Bitwarden's largest file is 17.7 MB). */
 const MAX_BODY_BYTES = 64 * 1024 * 1024;
@@ -386,20 +408,31 @@ export function createFirefoxBackend(deps: FirefoxBackendDeps): FirefoxBackend {
   /**
    * Firefox serves scripts and stylesheets from its in-memory caches without any webRequest event
    * (bug 1946348), so no filter sees them. Protected responses are made no-store (the header
-   * guard), which keeps them out of those caches, but what was cached before this instance started
-   * (install, update, enable) could run again in a later document. handlerBehaviorChanged() drops
-   * those caches. Firefox carries out at most 20 calls in 10 minutes per extension and returns from
-   * the others without dropping anything or telling the caller, so after many calls a flush can
-   * lapse for up to 10 minutes. A failure is logged and holds nothing up: every request is still
-   * checked.
+   * guard), which keeps them out of those caches. What Firefox cached while no filter ran could
+   * run again in a later document: before IntactWarden started in this browser session (browser
+   * start, install, update, enable) and, for a site, before it came under protection (its host
+   * permission granted, its server added). handlerBehaviorChanged() drops those caches, at those
+   * two moments only: Firefox carries out at most 20 calls in 10 minutes per extension and returns
+   * from the others without dropping anything or telling the caller. More calls than that are
+   * logged. A failure is logged and holds nothing up: every request is still checked.
    */
-  const dropMemoryCaches = async (): Promise<void> => {
-    try {
-      await ext.webRequest.handlerBehaviorChanged();
-    } catch (e) {
-      logWarn('ff-memory-caches', {error: errorName(e)});
+  const dropTimes: number[] = [];
+  /** The latest call; a protected top-level document goes on once Firefox has handled it. */
+  let dropped: Promise<void> = Promise.resolve();
+  const dropMemoryCaches = (): Promise<void> => {
+    const at = now();
+    while (dropTimes.length > 0 && at - dropTimes[0]! >= CACHE_DROP_WINDOW_MS) dropTimes.shift();
+    dropTimes.push(at);
+    if (dropTimes.length > CACHE_DROP_LIMIT) {
+      logWarn('ff-memory-caches-limit', {calls: dropTimes.length});
     }
+    dropped = ext.webRequest.handlerBehaviorChanged().catch((e: unknown) => {
+      logWarn('ff-memory-caches', {error: errorName(e)});
+    });
+    return dropped;
   };
+  /** The origins filtered when the caches were last brought up to date (null: not known yet). */
+  let filteredOrigins: ReadonlySet<Origin> | null = null;
 
   const tabExists = (tab: number): Promise<boolean> =>
     ext.tabs.get(tab).then(
@@ -603,10 +636,10 @@ export function createFirefoxBackend(deps: FirefoxBackendDeps): FirefoxBackend {
       });
       const answer = startFilter(rec);
       if (type === 'sub_frame') return answer;
-      // A top-level document's request goes on once Firefox has handled the call that drops the
-      // caches (within its limit: dropMemoryCaches), so that what the document loads comes from
-      // the network or the HTTP cache, through a filter.
-      return dropMemoryCaches().then(() => answer);
+      // A top-level document's request goes on once Firefox has handled the latest call that drops
+      // the caches (dropMemoryCaches), so that what the document loads comes from the network or
+      // the HTTP cache, through a filter.
+      return dropped.then(() => answer);
     }
     const doc = attribute(d);
     const obs: RequestObs = {
@@ -940,6 +973,7 @@ export function createFirefoxBackend(deps: FirefoxBackendDeps): FirefoxBackend {
         .catch((e: unknown) => logWarn('ff-restore', {error: errorName(e)}));
       gate = Promise.all([whenReady(), restored]).then(() => {
         ready = true;
+        filteredOrigins ??= filteredOf(deps.protectedOrigins?.() ?? {origins: []});
       });
       // Synchronously, before any await (MV3 event-page wake-up).
       ext.webRequest.onBeforeRequest.addListener(onBeforeRequest, filter, ['blocking']);
@@ -954,9 +988,17 @@ export function createFirefoxBackend(deps: FirefoxBackendDeps): FirefoxBackend {
       ext.webNavigation?.onBeforeNavigate?.addListener(onBeforeNavigate);
       ext.webNavigation?.onCreatedNavigationTarget?.addListener(onCreatedNavigationTarget);
       ext.tabs.onRemoved.addListener(onTabRemoved);
-      // After the listeners, and without waiting: drops what the caches kept from before this
-      // instance started.
-      void dropMemoryCaches();
+      // After the listeners, and without waiting: the browser session's first instance drops
+      // what the caches kept from before IntactWarden started. A later one, after an idle stop,
+      // does not: what it protects was served no-store meanwhile.
+      dropped = session
+        .get(CACHES_DROPPED_KEY)
+        .catch(() => undefined)
+        .then(async seen => {
+          if (seen !== undefined) return;
+          await session.set({[CACHES_DROPPED_KEY]: true}).catch(() => undefined);
+          await dropMemoryCaches();
+        });
       try {
         await restored;
         for (const stale of await pending.takeStale()) {
@@ -966,6 +1008,13 @@ export function createFirefoxBackend(deps: FirefoxBackendDeps): FirefoxBackend {
       } catch (e) {
         logWarn('ff-restore', {error: errorName(e)});
       }
+    },
+
+    originsChanged(origins: ProtectedOrigins) {
+      const next = filteredOf(origins);
+      const grew = filteredOrigins === null || [...next].some(o => !filteredOrigins!.has(o));
+      filteredOrigins = next;
+      if (grew) void dropMemoryCaches();
     },
 
     async command(c: BackendCommand) {

@@ -829,8 +829,8 @@ const framingUrl = (site: Site, attack: FramedAttack): string =>
 // Firefox's in-memory caches (bug 1946348): a script (with the navigation script cache,
 // `dom.script_loader.experimental.navigation_cache`, on by default in Nightly) or a stylesheet (the
 // shared stylesheet cache, in every Firefox) can come from memory without any webRequest event, so
-// no StreamFilter sees it. IntactWarden drops those caches at every start and before each top-level
-// document of a protected origin (webRequest.handlerBehaviorChanged). What it let through itself
+// no StreamFilter sees it. IntactWarden drops those caches when the browser session starts and when a
+// site comes under protection (webRequest.handlerBehaviorChanged). What it let through itself
 // never gets there in the first place: it serves protected code `no-store`. What Firefox cached
 // before IntactWarden was there does. The `cachedCode` sites serve the vault's head script and
 // stylesheet with other bytes, cached for a year (or not at all).

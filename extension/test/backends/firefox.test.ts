@@ -3,13 +3,13 @@
  * policy kernel. Covers VERIFIED, MISMATCH (denied), unknown build → deep verify,
  * retro-verification of a document the user proceeded with once, sw-served, the header guard,
  * restart with an unclosed persisted filter (fail closed), and Firefox's in-memory caches dropped
- * at start and before each protected top-level document.
+ * when the browser session starts and when a site comes under protection.
  */
 
 import {describe, expect, it, vi} from 'vitest';
 import {sha256Hex} from '@intactwarden/core/hash/sha256.ts';
 import {createFirefoxBackend, isOwnRequest} from '../../src/backends/firefox/index.ts';
-import {r4Ms, SESSION_LIMITS} from '../../src/contracts.ts';
+import {r4Ms, SESSION_LIMITS, type ProtectedOrigin} from '../../src/contracts.ts';
 import {popupView} from '../../src/ui/popup/model.ts';
 import type {BlockingResponse, WebRequestDetails} from '../../src/platform/webext.ts';
 import {
@@ -1262,46 +1262,110 @@ describe('whether Firefox confirms a document gone (webNavigation.getFrame)', ()
 
 /**
  * Firefox serves scripts and stylesheets from its in-memory caches without any webRequest event
- * (bug 1946348). handlerBehaviorChanged() drops those caches: at every start, and before each
- * top-level document of a protected origin, whose request waits for it.
+ * (bug 1946348). handlerBehaviorChanged() drops those caches, only when something may be in them
+ * that no filter saw (Firefox carries out at most 20 calls in 10 minutes): when the browser
+ * session's first instance starts, and when a site comes under protection. A top-level document of
+ * a protected origin waits for the latest call.
  */
 describe("Firefox's in-memory caches are dropped", () => {
-  it('at start: once, after the listeners are registered, and start does not wait for it', async () => {
+  /** A protected, granted origin other than the test server's. */
+  const other = (origin: string, granted = true): ProtectedOrigin => ({
+    ...vwOrigin(granted),
+    origin,
+  });
+
+  it('when the browser session starts: once, after the listeners, and start does not wait for it', async () => {
     const env = createFakeEnv();
     env.behaviorChangedResult = () => new Promise<void>(() => undefined);
     const backend = createFirefoxBackend({ext: env.ext, now: () => 0, lookup: () => null});
-    const started = backend.start({
+    await backend.start({
       push: async () => ({act: 'allow'}),
       headers: async () => ({act: 'allow'}),
     });
-    expect(env.behaviorChanged).toEqual([{listeners: 1}]);
-    await started;
-    expect(env.behaviorChanged).toHaveLength(1);
+    await vi.waitFor(() => expect(env.behaviorChanged).toEqual([{listeners: 1}]));
   });
 
-  it('a top-level document of a protected origin is answered only once they are dropped', async () => {
+  it('not again when the event page starts again in the same browser session', async () => {
+    const session = new FakeArea();
+    const local = new FakeArea();
+    const w1 = await createWorld({cores: [core1()], session, local});
+    await w1.settle();
+    expect(w1.env.behaviorChanged).toHaveLength(1);
+    const w2 = await createWorld({cores: [core1()], session, local});
+    await w2.settle();
+    expect(w2.env.behaviorChanged).toHaveLength(0);
+  });
+
+  it('a top-level document makes no call of its own and waits for one still being handled', async () => {
     const w = await createWorld({cores: [core1()]});
-    const calls = w.env.behaviorChanged.length;
+    await navigate(w, INDEX);
+    await script(w, MAIN);
+    expect(w.env.behaviorChanged).toHaveLength(1);
     let release!: () => void;
     w.env.behaviorChangedResult = () => new Promise<void>(r => (release = r));
+    w.backend.originsChanged({origins: [vwOrigin(), other('https://other.example')]});
+    expect(w.env.behaviorChanged).toHaveLength(2);
     const d = details({requestId: String(seq++), url: `${VW_ORIGIN}/`, type: 'main_frame'});
     let answer: BlockingResponse | undefined | null = null;
     void Promise.resolve(w.env.webRequest.onBeforeRequest.emit(d)[0]).then(a => (answer = a));
     await w.settle();
     // The filter is attached as before; the request waits.
     expect(w.env.filters.has(d.requestId)).toBe(true);
-    expect(w.env.behaviorChanged).toHaveLength(calls + 1);
     expect(answer).toBeNull();
     release();
     await w.settle();
     expect(answer).toEqual({});
+    expect(w.env.behaviorChanged).toHaveLength(2);
+  });
+
+  it('when a site comes under protection; not when nothing new is protected', async () => {
+    const w = await createWorld({cores: [core1()]});
+    await w.settle();
+    const calls = (): number => w.env.behaviorChanged.length - 1;
+    // The same origins (another permission, such as GitHub's, was granted).
+    w.backend.originsChanged({origins: [vwOrigin()]});
+    expect(calls()).toBe(0);
+    // A server added without its permission yet, then its permission granted.
+    w.backend.originsChanged({origins: [vwOrigin(), other('https://b.example', false)]});
+    expect(calls()).toBe(0);
+    w.backend.originsChanged({origins: [vwOrigin(), other('https://b.example')]});
+    expect(calls()).toBe(1);
+    // A server removed, a permission revoked.
+    w.backend.originsChanged({origins: [vwOrigin()]});
+    w.backend.originsChanged({origins: [vwOrigin(false)]});
+    expect(calls()).toBe(1);
+    // The permission granted again.
+    w.backend.originsChanged({origins: [vwOrigin()]});
+    expect(calls()).toBe(2);
+  });
+
+  it('more calls than Firefox carries out in 10 minutes are logged', async () => {
+    const w = await createWorld({cores: [core1()]});
+    await w.settle();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      // The start made one; 19 more reach Firefox's 20.
+      for (let i = 0; i < 19; i++)
+        w.backend.originsChanged({origins: [other(`https://s${i}.example`)]});
+      expect(warn).not.toHaveBeenCalled();
+      w.backend.originsChanged({origins: [other('https://s19.example')]});
+      expect(warn).toHaveBeenCalledWith('[IntactWarden]', 'ff-memory-caches-limit', {calls: 21});
+      warn.mockClear();
+      w.timers.advance(10 * 60_000);
+      w.backend.originsChanged({origins: [other('https://s20.example')]});
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('a failure is logged and the document goes on, still checked', async () => {
     const w = await createWorld({cores: [core1()]});
+    await w.settle();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
       w.env.behaviorChangedResult = () => Promise.reject(new Error('failed'));
+      w.backend.originsChanged({origins: [vwOrigin(), other('https://other.example')]});
       const doc = await navigate(w, INDEX);
       expect(doc.filter.output).toEqual(INDEX);
       await script(w, MAIN);
@@ -1310,34 +1374,6 @@ describe("Firefox's in-memory caches are dropped", () => {
     } finally {
       warn.mockRestore();
     }
-  });
-
-  it("not for another site's top-level document, a frame or a subresource", async () => {
-    const w = await createWorld({cores: [core1()]});
-    const calls = w.env.behaviorChanged.length;
-    await navigate(w, INDEX);
-    expect(w.env.behaviorChanged).toHaveLength(calls + 1);
-    await w.env.webRequest.onBeforeRequest.fire(
-      details({
-        requestId: String(seq++),
-        url: 'https://example.org/',
-        type: 'main_frame',
-        tabId: 2,
-      }),
-    );
-    await w.env.webRequest.onBeforeRequest.fire(
-      details({
-        requestId: String(seq++),
-        url: `${VW_ORIGIN}/frame.html`,
-        type: 'sub_frame',
-        frameId: 5,
-        parentFrameId: 0,
-        documentUrl: `${VW_ORIGIN}/`,
-      }),
-    );
-    await script(w, MAIN);
-    await w.settle();
-    expect(w.env.behaviorChanged).toHaveLength(calls + 1);
   });
 });
 

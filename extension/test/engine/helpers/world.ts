@@ -9,8 +9,7 @@ import {utf8} from '@intactwarden/core/hash/sha256.ts';
 import {fileIndexOf} from '@intactwarden/core/routing/fileIndex.ts';
 import type {CoreManifest, FileEntry} from '@intactwarden/core/schema/manifest.ts';
 import {bitwardenWeb, vaultwardenWeb} from '@intactwarden/profiles';
-import {createFirefoxBackend} from '../../../src/backends/firefox/index.ts';
-import type {ObservingBackend} from '../../../src/backends/types.ts';
+import {createFirefoxBackend, type FirefoxBackend} from '../../../src/backends/firefox/index.ts';
 import {
   buildIdOf,
   type AlertSink,
@@ -388,7 +387,7 @@ export interface World {
   readonly registry: FakeRegistry;
   readonly trust: FakeTrust;
   readonly sinks: Sinks;
-  readonly backend: ObservingBackend;
+  readonly backend: FirefoxBackend;
   readonly engine: EngineRuntime;
   /** The persisted tab record (what the popup and the icon read). */
   tab(tab: number): Promise<TabStateRecord | null>;
@@ -428,6 +427,7 @@ export async function createWorld(o: WorldOptions): Promise<World> {
     now: timers.clock,
     whenReady,
     lookup: origin => registry.lookup(origin),
+    protectedOrigins: () => registry.protectedOrigins(),
     session,
     setTimer: timers.set,
     clearTimer: timers.clear,
