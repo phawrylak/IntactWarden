@@ -197,12 +197,12 @@ describe('engine', () => {
 
   it('a rollback on the Bitwarden cloud is denied like Build not verified, with no "Proceed once"', async () => {
     const NEW = bytes('<!doctype html><html>cloud 2026.10.1</html>');
-    const OLD = bytes('<!doctype html><html>cloud 2026.9.0</html>');
+    const OLD = bytes('<!doctype html><html>cloud 2026.10.0</html>');
     const w = await createWorld({
       origins: [bwCloudOrigin()],
       cores: [
         bwCloudCore('2026.10.1', {'/index.html': {bytes: NEW}}),
-        bwCloudCore('2026.9.0', {'/index.html': {bytes: OLD}}),
+        bwCloudCore('2026.10.0', {'/index.html': {bytes: OLD}}),
       ],
     });
     // An older release before any newer one was seen is not a rollback.

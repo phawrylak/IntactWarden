@@ -20,6 +20,7 @@ import {classifyServerPath} from '../../src/policy/classify.ts';
 import {itemContribution} from '../../src/policy/contribution.ts';
 import {cspFloor} from '../../src/policy/cspFloor.ts';
 import {decisionFor, evaluateSession} from '../../src/policy/evaluate.ts';
+import {MINIMUM_VERSION} from '../../src/policy/minimumVersion.ts';
 import {contentTypeAllowed, headerGuard} from '../../src/policy/headerGuard.ts';
 import {taintSourceClass} from '../../src/policy/taint.ts';
 import {verifyItem} from '../../src/policy/verifyItem.ts';
@@ -720,6 +721,12 @@ const bound = {
   retro: false,
 } as const;
 
+/** A release of the month before `version` (YYYY.M.P). */
+function monthBefore(version: string): string {
+  const [year, month] = version.split('.').map(Number) as [number, number];
+  return month === 1 ? `${year - 1}.12.9` : `${year}.${month - 1}.9`;
+}
+
 function ev(over: Partial<EvaluateInput> = {}, s: Partial<DocumentSessionRecord> = {}) {
   return evaluateSession({
     session: session({docClass: 'manifest', binding: bound, docVerified: true, ...s}),
@@ -937,10 +944,11 @@ describe('evaluateSession', () => {
     expect(ev({rollback: false, deploymentKind: 'cloud'}).state).toBe('VERIFIED');
   });
   it('a bound release below the minimum version is denied, with "Proceed once" on a self-hosted server only', () => {
-    // Minimums (minimumVersion.ts): cloud 2026.8.0, self-hosted 2025.11.0.
+    // At the minimums of minimumVersion.ts, and a release of the month before them.
+    const {cloud: cloudMin, 'self-hosted': selfMin} = MINIMUM_VERSION;
     const doc = 'c'.repeat(64);
     const allowances = {tab: 1, thirdPartyGrant: null, serverStyles: [], proceedOnce: [doc]};
-    const self = ev({}, {binding: {...bound, version: '2025.10.0'}});
+    const self = ev({}, {binding: {...bound, version: monthBefore(selfMin)}});
     expect(self).toMatchObject({
       state: 'BUILD_UNVERIFIED',
       reasons: ['below-minimum'],
@@ -951,9 +959,9 @@ describe('evaluateSession', () => {
     // A self-hosted admin's way past it: one page, one tab.
     expect(decisionFor(self, allowances, doc).act).toBe('allow');
     expect(decisionFor(self, null, doc).act).toBe('block');
-    expect(ev({}, {binding: {...bound, version: '2025.11.0'}}).state).toBe('VERIFIED');
+    expect(ev({}, {binding: {...bound, version: selfMin}}).state).toBe('VERIFIED');
     // The cloud's minimum is higher: a release a self-hosted server may run is denied there.
-    const older = {...bound, version: '2026.7.0'};
+    const older = {...bound, version: monthBefore(cloudMin)};
     expect(ev({}, {binding: older}).state).toBe('VERIFIED');
     const cloud = ev({deploymentKind: 'cloud'}, {binding: older});
     expect(cloud).toMatchObject({
@@ -962,7 +970,7 @@ describe('evaluateSession', () => {
       denial: {proceedOnce: false},
     });
     expect(decisionFor(cloud, allowances, doc).act).toBe('block');
-    expect(ev({deploymentKind: 'cloud'}, {binding: {...bound, version: '2026.8.0'}}).state).toBe(
+    expect(ev({deploymentKind: 'cloud'}, {binding: {...bound, version: cloudMin}}).state).toBe(
       'VERIFIED',
     );
     // Both at once on the cloud: both reasons.

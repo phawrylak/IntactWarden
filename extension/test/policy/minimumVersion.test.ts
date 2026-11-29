@@ -4,11 +4,12 @@
  * month twelve months before. Dating a release without raising them fails here.
  */
 
-import {readFileSync} from 'node:fs';
+import {readdirSync, readFileSync} from 'node:fs';
 import {describe, expect, it} from 'vitest';
 import {belowMinimum, MINIMUM_VERSION} from '../../src/policy/minimumVersion.ts';
 
 const CHANGELOG = readFileSync(new URL('../../../CHANGELOG.md', import.meta.url), 'utf8');
+const CORPORA = new URL('../../../fixtures/corpora/', import.meta.url);
 
 /** "YYYY.M.0" of the month `back` months before `year`-`month`. */
 function monthsBefore(year: number, month: number, back: number): string {
@@ -36,12 +37,31 @@ describe('minimum web vault versions', () => {
   });
 
   it('compares versions numerically, a malformed one as below', () => {
-    expect(belowMinimum('cloud', '2026.7.12')).toBe(true);
-    expect(belowMinimum('cloud', '2026.8.0')).toBe(false);
-    expect(belowMinimum('cloud', '2026.10.1')).toBe(false);
-    expect(belowMinimum('self-hosted', '2025.10.9')).toBe(true);
-    expect(belowMinimum('self-hosted', '2025.11.0')).toBe(false);
-    expect(belowMinimum('self-hosted', '2026.1.0')).toBe(false);
-    expect(belowMinimum('cloud', 'web-v2026.11.0')).toBe(true);
+    for (const kind of ['cloud', 'self-hosted'] as const) {
+      const [year, month] = MINIMUM_VERSION[kind].split('.').map(Number) as [number, number];
+      const before = monthsBefore(year, month, 1).replace(/\.0$/, '.12');
+      expect(belowMinimum(kind, before), `${kind} ${before}`).toBe(true);
+      expect(belowMinimum(kind, MINIMUM_VERSION[kind]), kind).toBe(false);
+      expect(belowMinimum(kind, `${year}.${month}.10`), kind).toBe(false);
+      expect(belowMinimum(kind, `${year + 1}.1.0`), kind).toBe(false);
+      expect(belowMinimum(kind, `web-v${year + 1}.1.0`), kind).toBe(true);
+    }
+  });
+
+  it('leave the releases the tests are pinned to at or above them', () => {
+    // The unit, corpus and end-to-end tests run against these releases (Bitwarden's on the cloud
+    // and on a self-hosted server). Pin newer ones before a minimum passes them (docs/release.md).
+    const locks = readdirSync(CORPORA).filter(f => f.endsWith('.lock.json'));
+    expect(locks.length).toBeGreaterThan(0);
+    for (const lock of locks) {
+      const {repo, tag} = JSON.parse(readFileSync(new URL(lock, CORPORA), 'utf8')).release;
+      const version = String(tag).replace(/^(web-)?v/, '');
+      const kinds =
+        repo === 'bitwarden/clients'
+          ? (['cloud', 'self-hosted'] as const)
+          : (['self-hosted'] as const);
+      for (const kind of kinds)
+        expect(belowMinimum(kind, version), `${lock} (${kind})`).toBe(false);
+    }
   });
 });

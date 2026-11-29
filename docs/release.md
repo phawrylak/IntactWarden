@@ -17,7 +17,10 @@ A release is one `MAJOR.MINOR.PATCH` version, one signed tag
    versions in `extension/src/policy/minimumVersion.ts` for that date: the Bitwarden cloud's to
    the month three months before it, the self-hosted one to the month twelve months before
    (release in 2026-11: `2026.8.0` and `2025.11.0`). `minimumVersion.test.ts` fails until they
-   match the newest dated CHANGELOG entry.
+   match the newest dated CHANGELOG entry. The releases the tests run against (the Bitwarden and
+   Vaultwarden 2026.10.1 corpora in `fixtures/corpora`, which the end-to-end sites are built from)
+   must stay at or above the minimums: pin newer ones before a release would raise the cloud's past
+   them (a release dated 2027-02 or later); `minimumVersion.test.ts` checks the corpora.
 2. **Merge** the pull request once `ci.yml` is green, then push the signed, annotated tag
    `v<version>` on `main`.
 3. **Build and attest** with `release-extension.yml`. Check `SHA256SUMS` and the provenance

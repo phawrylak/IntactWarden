@@ -6,6 +6,7 @@
 import {stateRow} from '@intactwarden/core/verdict/states.ts';
 import {describe, expect, it} from 'vitest';
 import type {ReleaseKey, ReleaseState, UnknownBuildInput} from '../../src/contracts.ts';
+import {MINIMUM_VERSION} from '../../src/policy/minimumVersion.ts';
 import {decideUnknownBuild, GIVE_UP_MS} from '../../src/policy/unknownBuild.ts';
 
 const NOW = 1_700_000_000_000;
@@ -250,11 +251,17 @@ describe('decideUnknownBuild (decision vectors)', () => {
     });
   });
   it('a hinted release below the minimum version → BUILD_UNVERIFIED below-minimum, no deep verify', () => {
-    // Cloud 2026.8.0, self-hosted 2025.11.0 (minimumVersion.ts).
-    for (const [deploymentKind, variant, below, atMinimum] of [
-      ['cloud', 'cloud-us', '2026.7.9', '2026.8.0'],
-      ['self-hosted', 'selfhosted-commercial', '2025.10.3', '2025.11.0'],
+    // A release of the month before each minimum of minimumVersion.ts, and the minimum itself.
+    const monthBefore = (version: string): string => {
+      const [year, month] = version.split('.').map(Number) as [number, number];
+      return month === 1 ? `${year - 1}.12.3` : `${year}.${month - 1}.3`;
+    };
+    for (const [deploymentKind, variant] of [
+      ['cloud', 'cloud-us'],
+      ['self-hosted', 'selfhosted-commercial'],
     ] as const) {
+      const atMinimum = MINIMUM_VERSION[deploymentKind];
+      const below = monthBefore(atMinimum);
       for (const st of [{k: 'unknown'}, working, failed('network', true)] as ReleaseState[]) {
         const d = decideUnknownBuild(
           input({
