@@ -25,6 +25,11 @@ All notable changes to this project are documented here. The project follows
   whether GitHub marks it immutable, so that its files and tag can no longer change. **Details**
   shows such a release as an immutable release, and a release recorded as immutable that GitHub
   later no longer marks immutable is Disputed.
+- **A hint for rebuilt Vaultwarden web vaults**: a Mismatch on a Vaultwarden server now says that a
+  web vault a distribution rebuilt from source (Arch Linux, NixOS) gives Mismatch too, and links to
+  the guide's `WEB_VAULT_FOLDER` advice. The block itself is unchanged.
+- **Manifests are kept**: the code that builds manifests did not change, so this update keeps the
+  manifests built by 1.0.1 and downloads no release again.
 - **A simpler popup**: clicking the icon shows the state's shield, a sentence, the site, the
   release it runs and what to do; in most states it fits Firefox's popup without scrolling.
   **Details** shows where the code comes from, what was checked (one tile per kind of file) and
