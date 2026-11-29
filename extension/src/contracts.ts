@@ -489,7 +489,7 @@ export interface TrustStore {
   /**
    * Asks GitHub again whether a release built in this browser is still listed unchanged (the
    * release, its asset and digest, its tag): at most once per RELEASE_CHECK_INTERVAL_MS per
-   * release. Unchanged: `checkedAt` is now. Gone: the cores of the release are `withdrawn`.
+   * release, counted from the last check or the core's deep verify. Unchanged: `checkedAt` is now. Gone: the cores of the release are `withdrawn`.
    * Changed: the release is disputed (onReleaseDisputed). True when a core's ref changed.
    */
   checkRelease(key: ReleaseKey): Promise<boolean>;

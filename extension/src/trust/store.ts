@@ -801,7 +801,11 @@ export function createLocalTrustStore(deps: StoreDeps): LocalTrustStore {
 
   // ----- checks of new releases
 
-  /** When each release (app@version) was last checked: one check per RELEASE_CHECK_INTERVAL_MS. */
+  /**
+   * When each release (app@version) was last asked about in this instance. With the core's
+   * checkedAt (its deep verify, or the last check that found it unchanged) it spaces the checks
+   * RELEASE_CHECK_INTERVAL_MS apart.
+   */
   const lastChecks = new Map<string, number>();
 
   /** Applies `patch` to the cores this browser built from the release of `plan` (every variant). */
@@ -822,8 +826,8 @@ export function createLocalTrustStore(deps: StoreDeps): LocalTrustStore {
       return false;
     const release = `${key.app}@${key.version}`;
     const at = deps.now();
-    const last = lastChecks.get(release);
-    if (last !== undefined && at - last < RELEASE_CHECK_INTERVAL_MS) return false;
+    const last = Math.max(lastChecks.get(release) ?? -Infinity, ref.checkedAt ?? -Infinity);
+    if (at - last < RELEASE_CHECK_INTERVAL_MS) return false;
     lastChecks.set(release, at);
     try {
       if (deps.github.backoffUntil() !== null || !(await deps.hasGitHubPermission())) return false;

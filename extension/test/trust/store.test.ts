@@ -1107,7 +1107,10 @@ describe('trust store: checks of new releases', () => {
 
   it('asks GitHub again at most every 15 minutes; an unchanged release gets a new check time', async () => {
     const {store, clock, emu} = await built();
-    clock.advance(60_000);
+    // The deep verify was a check: none within 15 minutes of it.
+    clock.advance(QUARTER - 1);
+    expect(await store.checkRelease(key(NEW))).toBe(false);
+    clock.advance(1);
     const before = emu.counts.api;
     expect(await store.checkRelease(key(NEW))).toBe(true);
     // The release, the tag and its annotated tag object.
