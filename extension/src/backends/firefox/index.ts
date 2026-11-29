@@ -9,8 +9,8 @@
  * webNavigation.onBeforeNavigate (a frame leaves its document, whose responses Firefox then cuts
  * off: `leaving`) and webNavigation.getFrame (the end of a document no navigation event reported,
  * such as a removed iframe); webRequest.handlerBehaviorChanged when the browser session's first
- * instance starts and when a site comes under protection (Firefox's in-memory caches:
- * `dropMemoryCaches`).
+ * instance starts, when a site comes under protection and before the first top-level document after
+ * a page let through with "Proceed once" (Firefox's in-memory caches: `dropMemoryCaches`).
  *
  * Listeners are registered synchronously in start() with an `<all_urls>` filter (events only fire
  * for hosts the extension may access) and decide per origin from the registry, read at request
@@ -411,10 +411,13 @@ export function createFirefoxBackend(deps: FirefoxBackendDeps): FirefoxBackend {
    * guard), which keeps them out of those caches. What Firefox cached while no filter ran could
    * run again in a later document: before IntactWarden started in this browser session (browser
    * start, install, update, enable) and, for a site, before it came under protection (its host
-   * permission granted, its server added). handlerBehaviorChanged() drops those caches, at those
-   * two moments only: Firefox carries out at most 20 calls in 10 minutes per extension and returns
-   * from the others without dropping anything or telling the caller. More calls than that are
-   * logged. A failure is logged and holds nothing up: every request is still checked.
+   * permission granted, its server added). Code a page let through with "Proceed once" can stay in
+   * memory too while that page is open (Firefox shares a script in use with a new document).
+   * handlerBehaviorChanged() drops those caches, at those moments only (after "Proceed once":
+   * before the next protected top-level document): Firefox carries out at most 20 calls in 10
+   * minutes per extension and returns from the others without dropping anything or telling the
+   * caller. More calls than that are logged. A failure is logged and holds nothing up: every
+   * request is still checked.
    */
   const dropTimes: number[] = [];
   /** The latest call; a protected top-level document goes on once Firefox has handled it. */
@@ -433,6 +436,8 @@ export function createFirefoxBackend(deps: FirefoxBackendDeps): FirefoxBackend {
   };
   /** The origins filtered when the caches were last brought up to date (null: not known yet). */
   let filteredOrigins: ReadonlySet<Origin> | null = null;
+  /** A page was let through with "Proceed once" since the caches were last dropped. */
+  let letThrough = false;
 
   const tabExists = (tab: number): Promise<boolean> =>
     ext.tabs.get(tab).then(
@@ -639,6 +644,10 @@ export function createFirefoxBackend(deps: FirefoxBackendDeps): FirefoxBackend {
       // A top-level document's request goes on once Firefox has handled the latest call that drops
       // the caches (dropMemoryCaches), so that what the document loads comes from the network or
       // the HTTP cache, through a filter.
+      if (letThrough) {
+        letThrough = false;
+        void dropMemoryCaches();
+      }
       return dropped.then(() => answer);
     }
     const doc = attribute(d);
@@ -1008,6 +1017,10 @@ export function createFirefoxBackend(deps: FirefoxBackendDeps): FirefoxBackend {
       } catch (e) {
         logWarn('ff-restore', {error: errorName(e)});
       }
+    },
+
+    letThrough() {
+      letThrough = true;
     },
 
     originsChanged(origins: ProtectedOrigins) {

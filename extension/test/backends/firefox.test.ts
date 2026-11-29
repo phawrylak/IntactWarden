@@ -1339,6 +1339,16 @@ describe("Firefox's in-memory caches are dropped", () => {
     expect(calls()).toBe(2);
   });
 
+  it('after a page let through with "Proceed once": once, before the next top-level document', async () => {
+    const w = await createWorld({cores: []});
+    await proceedOnceUnbound(w);
+    const calls = w.env.behaviorChanged.length;
+    await navigate(w, INDEX);
+    expect(w.env.behaviorChanged).toHaveLength(calls + 1);
+    await navigate(w, INDEX);
+    expect(w.env.behaviorChanged).toHaveLength(calls + 1);
+  });
+
   it('more calls than Firefox carries out in 10 minutes are logged', async () => {
     const w = await createWorld({cores: [core1()]});
     await w.settle();

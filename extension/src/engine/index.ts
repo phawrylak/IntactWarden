@@ -923,6 +923,7 @@ class EngineImpl implements EngineRuntime {
       allowances?.proceedOnce.includes(s.docSha256)
     ) {
       await this.#allow.consumeProceedOnce(s.tab, s.docSha256);
+      this.#d.backend.letThrough();
       await this.#incident(s, 'proceed-once', ev);
     }
     if (d.act !== 'block') {
