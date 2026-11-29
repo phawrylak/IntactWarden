@@ -132,6 +132,12 @@ GitHub release. The first visit to a vault release downloads that release from G
 the stored manifest. Nothing from the vault's server goes into a manifest. What goes to GitHub, and
 how to refuse it: [privacy policy](privacy.md#network-requests).
 
+Deep verify of one release makes 3 requests to the GitHub API, which allows 60 an hour per network
+address without an account: the release, the commit of its tag and the release file. Vaultwarden
+tags need a fourth, for the tag itself. The Bitwarden cloud's three configuration files come from
+`raw.githubusercontent.com`, which does not count. `vault.bitwarden.com` and `vault.bitwarden.eu`
+each need their own deep verify of a release. Stored manifests need no request.
+
 ## Paying Bitwarden
 
 The Bitwarden cloud's billing pages load payment scripts from Stripe, Braintree and PayPal. No
@@ -208,7 +214,8 @@ More: [security model](security.md).
 | Problem | What to do |
 |---|---|
 | A "!" badge on every site | Site access was revoked: **Setup checklist** → **Grant access** |
-| New build does not go away | GitHub cannot be reached, or its limit of 60 requests an hour per network address is used up. After 10 minutes the page becomes Build not verified, with **Retry**. **Settings** → **Deep verify and trust data** shows the limit |
+| New build does not go away | GitHub cannot be reached, or its limit of 60 API requests an hour per network address is used up ([what deep verify costs](#new-releases-and-deep-verify)). Until GitHub resets the limit, within the hour, IntactWarden sends it no request. After 10 minutes the page becomes Build not verified, with **Retry**; it works again once the limit is reset. **Settings** → **Deep verify and trust data** shows the limit |
+| New build keeps waiting for GitHub's limit at work, school, on a mobile network or a VPN | Behind a large NAT many people share one network address, and with it the limit, also with other programs that use the GitHub API. Try again later or from another network; vaults whose release this browser already checked are not affected |
 | Build not verified on a site that verified before | On the Bitwarden cloud this is unusual: stop, use the Bitwarden apps and try again later. On your own server the new release may not be on GitHub yet: choose **Retry** later rather than **Proceed once** |
 | Build not verified on your own server after IntactWarden updated | Its release is now below the [minimum version](#minimum-versions): upgrade the server |
 | Protection lost after an update, or after two very quick reloads | Reload once more |
